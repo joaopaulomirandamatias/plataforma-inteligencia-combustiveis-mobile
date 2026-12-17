@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { LEXICO_BLOQUEADO } from "@/lib/politica";
+import { LEXICO_BLOQUEADO, termosBloqueados } from "@/lib/politica";
 
 const RAIZ = join(__dirname, "..", "..");
 
@@ -36,12 +36,22 @@ describe("paridade com o léxico canônico", () => {
     return;
   }
 
-  const canonico = JSON.parse(readFileSync(caminho, "utf8")) as { termos: { radical: string }[] };
+  const canonico = JSON.parse(readFileSync(caminho, "utf8")) as {
+    termos: { radical: string }[];
+    casos_de_evasao?: { casos: { texto: string; radicais: string[] }[] };
+  };
   const radicais = canonico.termos.map((termo) => termo.radical);
 
   it("o espelho do app tem exatamente os radicais da fonte, na mesma ordem", () => {
     expect([...LEXICO_BLOQUEADO]).toEqual(radicais);
   });
+
+  // A régua só existe na fonte a partir da versão com `casos_de_evasao`.
+  for (const caso of canonico.casos_de_evasao?.casos ?? []) {
+    it(`decide como a fonte: ${JSON.stringify(caso.texto)}`, () => {
+      expect(termosBloqueados(caso.texto)).toEqual(caso.radicais);
+    });
+  }
 
   it("a fonte canônica não está vazia", () => {
     expect(radicais.length).toBeGreaterThan(10);

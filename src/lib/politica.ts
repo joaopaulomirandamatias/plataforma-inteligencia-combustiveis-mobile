@@ -39,7 +39,11 @@ export const LEXICO_BLOQUEADO: readonly string[] = [
 ];
 
 export function semAcento(texto: string): string {
+  // NFKC e remoção de invisíveis (Cc exceto a quebra de linha, Cf, Co, Cs)
+  // antes de comparar: mesma régua de `casos_de_evasao` no léxico canônico.
   return texto
+    .normalize("NFKC")
+    .replace(/(?!\n)[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
