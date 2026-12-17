@@ -184,3 +184,109 @@ export const VESTIGIOS_DE_AUDITORIA = [
   "provedor",
   "resultado_chave",
 ];
+
+/* ---------------- contrato novo (APP-01 a APP-12), ainda fora de produção ---------------- */
+
+/** Ficha com os campos novos, como o `openapi.yaml` atual os declara. */
+export function postoNovoDoFio(sobrescrever: Record<string, unknown> = {}) {
+  return postoDoFio({
+    cargas: [
+      { fonte: "F01", fonte_rotulo: "ANP · cadastro", carga_id: 72, coletado_em: "2026-11-10T09:12:00Z", referencia_inicio: null, referencia_fim: null, publicado_em: "2026-11-09T18:00:00Z" },
+      { fonte: "F02", fonte_rotulo: "ANP · PMQC", carga_id: 74, coletado_em: "2026-10-20T17:40:00Z", referencia_inicio: "2026-05-01", referencia_fim: "2026-06-01", publicado_em: null },
+      { fonte: "F03", fonte_rotulo: "ANP · SLP (preços)", carga_id: 55, coletado_em: "2026-11-08T12:05:00Z", referencia_inicio: "2026-11-01", referencia_fim: "2026-11-08", publicado_em: null },
+    ],
+    situacao_cadastral: {
+      codigo: "consta_na_relacao_anp",
+      descricao: "Consta na relação de revendedores varejistas publicada pela ANP.",
+      autorizacao: "1234567",
+      data_publicacao_autorizacao: "2019-03-01",
+      vigente_desde: "2019-03-12T00:00:00Z",
+      fonte: "F01",
+      fonte_rotulo: "ANP · cadastro",
+      localizador: LOCALIZADOR,
+    },
+    localizacao: {
+      latitude: -23.55,
+      longitude: -46.63,
+      fonte: "GEO-ANP",
+      fonte_rotulo: "ANP · GEO",
+      coletado_em: "2026-11-10T09:12:00Z",
+    },
+    ...sobrescrever,
+  });
+}
+
+export function paginaNovaDoFio(sobrescrever: Record<string, unknown> = {}) {
+  return paginaDoFio({
+    itens: [
+      { posto_id: "posto-1", razao_social: "POSTO EXEMPLO AVENIDA LTDA", bandeira: "BANDEIRA BRANCA", municipio: "SAO PAULO", uf: "SP", endereco: "AVENIDA EXEMPLO, 1000", ultima_coleta_pmqc: "2026-05-18", ultima_pesquisa_preco: "2026-11-01" },
+      { posto_id: "posto-2", razao_social: "REDE EXEMPLO NORTE COMBUSTIVEIS LTDA", bandeira: null, municipio: "SAO PAULO", uf: "SP", endereco: null, ultima_coleta_pmqc: null, ultima_pesquisa_preco: null },
+    ],
+    filtros: {
+      uf: "SP",
+      municipio: null,
+      bandeira: null,
+      produto: "ETANOL",
+      com_resultado_qualidade: true,
+      com_preco_ultima_pesquisa: null,
+      com_posicao_anp: null,
+    },
+    ordem: "nome",
+    ...sobrescrever,
+  });
+}
+
+export function precoDoFio(sobrescrever: Record<string, unknown> = {}) {
+  return {
+    posto_id: "posto-1",
+    produto: "GASOLINA COMUM",
+    produto_rotulo: "Gasolina comum",
+    valor_venda: 5.89,
+    unidade: "R$ / litro",
+    bandeira: "BANDEIRA BRANCA",
+    municipio: "SAO PAULO",
+    uf: "SP",
+    regiao: "SE",
+    semana_inicio: "2026-11-01",
+    semana_fim: "2026-11-08",
+    fonte: "F03",
+    fonte_rotulo: "ANP · SLP (preços)",
+    localizador: LOCALIZADOR,
+    ...sobrescrever,
+  };
+}
+
+export function paginaPrecosDoFio(postoId: string | null, itens: unknown[], sobrescrever: Record<string, unknown> = {}) {
+  return {
+    itens,
+    proximo_cursor: null,
+    as_of: "2026-11-10T12:00:00Z",
+    versao_snapshot: "cargas/F01:72,F02:74,F03:55",
+    limite: 200,
+    filtros: { posto_id: postoId, produto: null, uf: null, municipio: null, semana: null, semana_de: null, semana_ate: null },
+    ...sobrescrever,
+  };
+}
+
+export function historicoDoFio(sobrescrever: Record<string, unknown> = {}) {
+  return {
+    posto_id: "posto-1",
+    as_of: "2026-11-10T12:00:00Z",
+    versao_snapshot: "cargas/F01:72,F02:74,F03:55",
+    limite: 100,
+    proximo_cursor: null,
+    itens: [
+      { tipo: "preco", data_validade: "2026-11-01", fonte: "F03", localizador: LOCALIZADOR, produto: "GASOLINA COMUM", valor_venda: 5.89, unidade: "R$ / litro", semana_inicio: "2026-11-01", semana_fim: "2026-11-08" },
+      { tipo: "preco", data_validade: "2026-10-25", fonte: "F03", localizador: LOCALIZADOR, produto: "ETANOL", valor_venda: null, unidade: "R$ / litro", semana_inicio: "2026-10-25", semana_fim: "2026-11-01" },
+      { tipo: "cadastro", data_validade: "2026-08-10", fonte: "F01", localizador: LOCALIZADOR, razao_social: "POSTO EXEMPLO AVENIDA LTDA", cnpj: "00000000000100", bandeira: "BANDEIRA BRANCA", endereco: "AVENIDA EXEMPLO, 1000", municipio: "SAO PAULO", uf: "SP" },
+      { tipo: "pmqc", data_validade: "2026-05-18", fonte: "F02", localizador: LOCALIZADOR, data_coleta: "2026-05-18", produto: "GASOLINA C COMUM", grupo_produto: "GASOLINA", ensaio: "Teor de etanol anidro", resultado: "34", unidade: "% volume", conforme: false, classificacao: "não conforme" },
+      { tipo: "cadastro", data_validade: "2024-02-01", fonte: "F01", localizador: LOCALIZADOR, razao_social: "POSTO EXEMPLO AVENIDA LTDA", cnpj: "00000000000100", bandeira: "BANDEIRA A", endereco: "AVENIDA EXEMPLO, 1000", municipio: "SAO PAULO", uf: "SP" },
+      { tipo: "atendimento", data_validade: "2024-01-01", fonte: "F06", localizador: LOCALIZADOR },
+    ],
+    ...sobrescrever,
+  };
+}
+
+export function municipiosDoFio(uf = "SP") {
+  return { uf, as_of: "2026-11-10T12:00:00Z", itens: [{ nome: "CAMPINAS", uf }, { nome: "SAO PAULO", uf }] };
+}

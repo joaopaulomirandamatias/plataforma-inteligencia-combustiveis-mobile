@@ -104,8 +104,94 @@ export const MENSAGENS = {
     "ausência de atividade: as pesquisas da ANP têm cobertura parcial.",
 
   frescor:
-    "“Lido pela plataforma” é quando soubemos do dado. A data do fato em si — coleta, " +
-    "pesquisa ou publicação — aparece junto de cada informação, nas outras abas.",
+    "“Lido pela plataforma” é quando soubemos do dado. “Data do dado” é o período a que " +
+    "ele se refere, como a própria fonte declara. Uma fonte lida ontem pode trazer dado " +
+    "de meses atrás.",
+
+  fontes: {
+    dataDoDado: "Data do dado",
+    lido: "Lido pela plataforma",
+    publicado: "Publicado pela fonte",
+    naoInformada: "não informada",
+  },
+
+  cartao: {
+    qualidadeEm: (data: string) => `Qualidade · coleta em ${data}`,
+    semQualidade: "Sem coleta de qualidade vinculada",
+    precoEm: (data: string) => `Preço · pesquisa da semana de ${data}`,
+    semPreco: "Sem preço na pesquisa",
+  },
+
+  municipios: {
+    escolhaUf: "Escolha o estado primeiro",
+    todas: "Todas as cidades",
+    vazio:
+      "Nenhuma cidade com posto no cadastro vigente para este estado. Isso descreve a " +
+      "base consultada, não o estado.",
+    filtrar: "Filtrar cidades",
+    nenhumaNoFiltro: "Nenhuma cidade com esse nome na lista.",
+    livre: "Lista de cidades indisponível agora. Digite como no cadastro da ANP.",
+  },
+
+  filtros: {
+    explicacao:
+      "Os filtros dizem se há dado público ligado ao posto, nunca o conteúdo dele. Não há " +
+      "filtro nem ordem por preço ou por resultado de ensaio.",
+    naoAplicados: {
+      titulo: "Filtros indisponíveis agora",
+      corpo:
+        "A consulta não confirmou que aplicou os filtros escolhidos. Para não mostrar uma " +
+        "lista sem o recorte pedido, preferimos avisar. Tente de novo ou veja a lista sem " +
+        "filtros.",
+    },
+    produtoAjuda: "Como a ANP publica, ex.: ETANOL.",
+    bandeiraAjuda: "Como no cadastro da ANP, ex.: BANDEIRA BRANCA.",
+    aplicados: "Filtros confirmados pela consulta",
+  },
+
+  serie: {
+    titulo: "Últimas 8 semanas neste posto",
+    explicacao:
+      "Cada ponto é um preço visto pela pesquisa da ANP naquela semana. Semana sem ponto " +
+      "não foi pesquisada ou saiu sem preço: o gráfico não preenche lacunas.",
+    semPesquisa: "não pesquisado",
+    semPreco: "publicado sem preço",
+    vazia:
+      "Nenhum preço deste posto nas últimas 8 semanas. A pesquisa semanal cobre só parte " +
+      "dos postos.",
+    indisponivel: "A série semanal de preços deste posto ainda não está disponível na consulta.",
+  },
+
+  historico: {
+    titulo: "Linha do tempo",
+    explicacao:
+      "Registros públicos do posto, do mais recente ao mais antigo, cada um com fonte e " +
+      "data. Ausência de registro não é atestado.",
+    vazio: "Nenhum registro público neste recorte. Isso não é atestado sobre o posto.",
+    indisponivel: "A linha do tempo completa ainda não está disponível na consulta.",
+    versaoCadastro: (data: string) => `Versão do cadastro coletada em ${data}`,
+    primeiraVersao: "Primeira versão neste histórico",
+    semMudanca: "Sem mudança nos campos exibidos",
+    ensaio: "Ensaio de qualidade",
+    ensaioAviso: "A classificação vale para o ensaio, naquela coleta. Não descreve o posto hoje.",
+    precoSemValor: "publicado sem preço",
+  },
+
+  localizacaoDoPosto: {
+    semPosicao: "Sem posição registrada para este posto",
+    semPosicaoCorpo:
+      "A plataforma não tem coordenada viva para este posto na data da visão. A rota usa o " +
+      "endereço do cadastro.",
+    evidencia:
+      "Posição escolhida entre as evidências disponíveis. Não é coordenada oficial do " +
+      "estabelecimento.",
+    rotaPorPosicao: "A rota usa a posição mostrada acima. Só o destino é enviado ao app de mapas.",
+  },
+
+  situacao: {
+    rotulo: "Situação no cadastro",
+    aviso: "Não é atestado de funcionamento nem de qualidade.",
+  },
 
   doPosto: {
     aviso:
