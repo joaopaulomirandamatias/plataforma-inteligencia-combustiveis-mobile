@@ -1,8 +1,18 @@
 import { StyleSheet, View } from "react-native";
 
 import { FalhaDeConsulta } from "@/api/cliente";
-import type { ContextoRegional, Fato, ItemContextoRegional, MediaRegional } from "@/api/tipos";
-import { dataBr, nomeFonte, nomeProduto, nomeProprio, precoBr, semanaBr, unidadeCurta } from "@/lib/formato";
+import type { ContextoRegional, Fato, HistoricoPreco, ItemContextoRegional, MediaRegional, PrecoSemanal } from "@/api/tipos";
+import { GraficoPrecos } from "@/ficha/GraficoPrecos";
+import {
+  dataBr,
+  nomeProprio,
+  precoBr,
+  rotuloFonte,
+  rotuloProduto,
+  semanaBr,
+  unidadeCurta,
+} from "@/lib/formato";
+import { montarSeries, semanasAte } from "@/lib/serie";
 import { MENSAGENS, mensagemDeFalha } from "@/lib/mensagens";
 import { cores, fontes } from "@/tema/tokens";
 import { Carregando } from "@/ui/Estados";
@@ -11,11 +21,16 @@ import { Aviso, CabecalhoSecao, Cartao, Divisor } from "@/ui/Superficies";
 import { Texto } from "@/ui/Texto";
 
 /**
- * Piso de cobertura para a média ser lida como referência firme. Mesmo valor
- * do portal (`COBERTURA_MINIMA` em `web/src/lib/regiao.ts`); enquanto a API não
- * devolver esse juízo pronto (item do roadmap), os dois andam juntos.
+ * Piso de cobertura usado SÓ quando a API não traz `cobertura_suficiente`
+ * (APP-06; a API de produção ainda não o serve). Mesmo valor do portal. Quando
+ * o campo vier, o juízo é o da API e este número não é consultado.
  */
 const AMOSTRA_PEQUENA = 5;
+
+/** Juízo sobre a MÉDIA, nunca sobre o posto. */
+export function coberturaSuficiente(media: MediaRegional): boolean {
+  return media.cobertura_suficiente ?? media.amostras >= AMOSTRA_PEQUENA;
+}
 
 function LinhaMedia({ media }: { media: MediaRegional }) {
   const onde = media.escopo === "municipio" ? `Média em ${nomeProprio(media.nome)}` : `Média no estado (${media.uf})`;
@@ -38,16 +53,17 @@ function LinhaMedia({ media }: { media: MediaRegional }) {
 }
 
 function CartaoPreco({ item }: { item: ItemContextoRegional }) {
-  const menorAmostra = item.medias.reduce((menor, media) => Math.min(menor, media.amostras), Infinity);
+  const insuficientes = item.medias.filter((media) => !coberturaSuficiente(media));
+  const menorAmostra = insuficientes.reduce((menor, media) => Math.min(menor, media.amostras), Infinity);
   return (
     <Cartao>
       <View style={estilos.topoPreco}>
         <View style={{ flex: 1 }}>
           <Texto variante="destaque" accessibilityRole="header">
-            {nomeProduto(item.produto)}
+            {rotuloProduto(item)}
           </Texto>
           <Texto variante="fonte">
-            {nomeFonte(item.fonte)} · {semanaBr(item.semana_inicio, item.semana_fim)}
+            {rotuloFonte(item)} · {semanaBr(item.semana_inicio, item.semana_fim)}
           </Texto>
         </View>
         <Texto variante="numero" accessibilityLabel={`${precoBr(item.preco_posto)} ${item.unidade ?? ""}`}>
@@ -66,7 +82,7 @@ function CartaoPreco({ item }: { item: ItemContextoRegional }) {
               <LinhaMedia key={media.escopo} media={media} />
             ))}
           </View>
-          {menorAmostra < AMOSTRA_PEQUENA ? (
+          {insuficientes.length > 0 ? (
             <Texto variante="pequeno" cor={cores.tintaSuave}>
               {MENSAGENS.precos.amostraPequena(menorAmostra)}
             </Texto>
@@ -77,19 +93,88 @@ function CartaoPreco({ item }: { item: ItemContextoRegional }) {
   );
 }
 
+export interface SerieCarregada {
+  itens: PrecoSemanal[];
+  periodo: { semana_de: string; semana_ate: string };
+}
+
+/** Bloco do gráfico de oito semanas (APP-03), com os seus quatro estados. */
+function BlocoSerie({ serie, carregando }: { serie: SerieCarregada | undefined; carregando: boolean }) {
+  if (serie === undefined && carregando) return <Carregando mensagem={MENSAGENS.carregando} />;
+  // Sem a rota, sem o filtro por posto ou com falha: recurso indisponível.
+  if (serie === undefined) {
+    return (
+      <Cartao tipo="vazio">
+        <Etiqueta tipo="vazia">Indisponível</Etiqueta>
+        <Texto variante="corpo" style={{ fontSize: 14 }}>
+          {MENSAGENS.serie.indisponivel}
+        </Texto>
+      </Cartao>
+    );
+  }
+  const series = montarSeries(serie.itens, semanasAte(serie.periodo.semana_ate));
+  if (series.length === 0) {
+    return (
+      <Cartao tipo="vazio">
+        <Etiqueta tipo="vazia">{MENSAGENS.precos.semPreco.etiqueta}</Etiqueta>
+        <Texto variante="corpo" style={{ fontSize: 14 }}>
+          {MENSAGENS.serie.vazia}
+        </Texto>
+      </Cartao>
+    );
+  }
+  return (
+    <>
+      {series.map((item) => (
+        <GraficoPrecos key={item.produto} serie={item} />
+      ))}
+    </>
+  );
+}
+
+/** Observação do histórico tipado (APP-04): valores estruturados, sem ler frase. */
+function LinhaPrecoHistorico({ item, primeira }: { item: HistoricoPreco; primeira: boolean }) {
+  const valor =
+    item.valor_venda === null
+      ? MENSAGENS.historico.precoSemValor
+      : `${precoBr(item.valor_venda)}${item.unidade ? ` ${unidadeCurta(item.unidade)}` : ""}`;
+  return (
+    <View style={[estilos.fato, primeira ? null : { borderTopWidth: 1, borderTopColor: cores.linha }]}>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Texto variante="corpoMedio" style={{ flex: 1, fontSize: 14 }}>
+          {rotuloProduto(item)}
+        </Texto>
+        <Texto variante="mono">{valor}</Texto>
+      </View>
+      <Texto variante="fonte">
+        {rotuloFonte(item)} · {semanaBr(item.semana_inicio, item.semana_fim)}
+      </Texto>
+    </View>
+  );
+}
+
 export function SecaoPrecos({
   contexto,
   carregando,
   erro,
   fatos,
+  serie,
+  serieCarregando = false,
+  historico,
 }: {
   contexto: ContextoRegional | undefined;
   carregando: boolean;
   erro: unknown;
-  /** Fatos `preco` do histórico da ficha: texto factual vindo da API. */
+  /** Fatos `preco` da ficha: texto da API, usado só sem o histórico tipado. */
   fatos: Fato[];
+  /** APP-03. `undefined` com `serieCarregando` falso = recurso indisponível. */
+  serie?: SerieCarregada;
+  serieCarregando?: boolean;
+  /** APP-04. `undefined` = histórico tipado indisponível; volta ao texto. */
+  historico?: HistoricoPreco[];
 }) {
   const precosAnteriores = fatos.filter((fato) => fato.tipo === "preco");
+  const temHistorico = historico !== undefined ? historico.length > 0 : precosAnteriores.length > 0;
 
   return (
     <View style={{ gap: 12 }}>
@@ -119,25 +204,39 @@ export function SecaoPrecos({
 
       {contexto && contexto.itens.length > 0 ? <Aviso>{MENSAGENS.precos.avisoRegional}</Aviso> : null}
 
-      {precosAnteriores.length > 0 ? (
+      <View style={{ gap: 8 }}>
+        <Texto variante="rotulo" accessibilityRole="header">
+          {MENSAGENS.serie.titulo}
+        </Texto>
+        <Texto variante="pequeno" cor={cores.tintaSuave}>
+          {MENSAGENS.serie.explicacao}
+        </Texto>
+        <BlocoSerie serie={serie} carregando={serieCarregando} />
+      </View>
+
+      {temHistorico ? (
         <View style={{ gap: 8 }}>
           <Texto variante="rotulo" accessibilityRole="header">
             Observações registradas no histórico
           </Texto>
           <Cartao style={{ paddingVertical: 4, gap: 0 }}>
-            {precosAnteriores.map((fato, indice) => (
-              <View
-                key={`${fato.data_validade}-${indice}`}
-                style={[estilos.fato, indice > 0 ? { borderTopWidth: 1, borderTopColor: cores.linha } : null]}
-              >
-                <Texto variante="corpo" style={{ fontSize: 14 }}>
-                  {fato.descricao}
-                </Texto>
-                <Texto variante="fonte">
-                  {nomeFonte(fato.fonte)} · {dataBr(fato.data_validade)}
-                </Texto>
-              </View>
-            ))}
+            {historico !== undefined
+              ? historico.map((item, indice) => (
+                  <LinhaPrecoHistorico key={`${item.produto}-${item.semana_inicio}`} item={item} primeira={indice === 0} />
+                ))
+              : precosAnteriores.map((fato, indice) => (
+                  <View
+                    key={`${fato.data_validade}-${indice}`}
+                    style={[estilos.fato, indice > 0 ? { borderTopWidth: 1, borderTopColor: cores.linha } : null]}
+                  >
+                    <Texto variante="corpo" style={{ fontSize: 14 }}>
+                      {fato.descricao}
+                    </Texto>
+                    <Texto variante="fonte">
+                      {rotuloFonte(fato)} · {dataBr(fato.data_validade)}
+                    </Texto>
+                  </View>
+                ))}
           </Cartao>
         </View>
       ) : null}

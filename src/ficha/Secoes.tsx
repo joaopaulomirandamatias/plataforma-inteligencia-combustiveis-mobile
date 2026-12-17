@@ -3,13 +3,14 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 
-import type { ContextoRegional, Fato, Posto } from "@/api/tipos";
+import type { CargaFonte, ContextoRegional, Fato, HistoricoCadastro, Posto } from "@/api/tipos";
 import {
   cnpjBr,
   dataBr,
   instanteBr,
-  nomeFonte,
   nomeProprio,
+  periodoDoDado,
+  rotuloFonte,
   SECAO_DA_FONTE,
   semanaBr,
 } from "@/lib/formato";
@@ -19,6 +20,7 @@ import { AVISO_INTERPRETACAO } from "@/lib/politica";
 import { cores } from "@/tema/tokens";
 import { Botao, BotaoIcone } from "@/ui/Botao";
 import { Etiqueta } from "@/ui/Etiqueta";
+import { MAPA_DO_POSTO_DISPONIVEL, MapaDoPosto } from "@/ui/MapaDoPosto";
 import { Aviso, CabecalhoSecao, Cartao, LinhaNavegacao, ParChaveValor } from "@/ui/Superficies";
 import { Texto } from "@/ui/Texto";
 
@@ -116,7 +118,7 @@ function ListaDeFatos({ titulo, fatos }: { titulo: string; fatos: Fato[] }) {
               {fato.descricao}
             </Texto>
             <Texto variante="fonte">
-              {nomeFonte(fato.fonte)} · {dataBr(fato.data_validade)}
+              {rotuloFonte(fato)} · {dataBr(fato.data_validade)}
             </Texto>
           </View>
         ))}
@@ -129,9 +131,130 @@ function ListaDeFatos({ titulo, fatos }: { titulo: string; fatos: Fato[] }) {
 /* Cadastro                                                                    */
 /* -------------------------------------------------------------------------- */
 
-export function SecaoCadastro({ posto }: { posto: Posto }) {
+/** Campos do cadastro comparados entre versões vizinhas do histórico. */
+const CAMPOS_DO_CADASTRO: { campo: keyof HistoricoCadastro; rotulo: string; formatar: (v: string) => string }[] = [
+  { campo: "razao_social", rotulo: "Razão social", formatar: nomeProprio },
+  { campo: "cnpj", rotulo: "CNPJ", formatar: cnpjBr },
+  { campo: "bandeira", rotulo: "Bandeira", formatar: nomeProprio },
+  { campo: "endereco", rotulo: "Endereço", formatar: nomeProprio },
+  { campo: "municipio", rotulo: "Município", formatar: nomeProprio },
+  { campo: "uf", rotulo: "UF", formatar: (v) => v },
+];
+
+function valorDoCampo(versao: HistoricoCadastro, campo: keyof HistoricoCadastro, formatar: (v: string) => string) {
+  const valor = versao[campo];
+  return typeof valor === "string" && valor ? formatar(valor) : "não informado";
+}
+
+/**
+ * Versões do cadastro vindas do histórico tipado (APP-04). Cada versão é um
+ * retrato completo; o que mudou sai da comparação com a versão anterior, campo
+ * a campo — nenhum texto é interpretado.
+ */
+export function VersoesDoCadastro({ versoes, completo }: { versoes: HistoricoCadastro[]; completo: boolean }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Texto variante="rotulo" accessibilityRole="header">
+        Atualizações de cadastro
+      </Texto>
+      <Cartao style={{ paddingVertical: 4, gap: 0 }}>
+        {versoes.map((versao, indice) => {
+          const anterior = versoes[indice + 1];
+          const linhas = anterior
+            ? CAMPOS_DO_CADASTRO.filter(({ campo }) => (versao[campo] ?? null) !== (anterior[campo] ?? null)).map(
+                ({ campo, rotulo, formatar }) =>
+                  `${rotulo}: ${valorDoCampo(anterior, campo, formatar)} → ${valorDoCampo(versao, campo, formatar)}`,
+              )
+            : CAMPOS_DO_CADASTRO.filter(({ campo }) => campo === "razao_social" || campo === "bandeira").map(
+                ({ campo, rotulo, formatar }) => `${rotulo}: ${valorDoCampo(versao, campo, formatar)}`,
+              );
+          return (
+            <View
+              key={`${versao.data_validade}-${indice}`}
+              style={[{ paddingVertical: 10, gap: 2 }, indice > 0 ? { borderTopWidth: 1, borderTopColor: cores.linha } : null]}
+            >
+              <Texto variante="corpoMedio" style={{ fontSize: 14 }}>
+                {MENSAGENS.historico.versaoCadastro(dataBr(versao.data_validade))}
+              </Texto>
+              {!anterior && completo ? (
+                <Texto variante="pequeno" cor={cores.tintaSuave}>
+                  {MENSAGENS.historico.primeiraVersao}
+                </Texto>
+              ) : null}
+              {anterior && linhas.length === 0 ? (
+                <Texto variante="pequeno" cor={cores.tintaSuave}>
+                  {MENSAGENS.historico.semMudanca}
+                </Texto>
+              ) : null}
+              {linhas.map((linha) => (
+                <Texto key={linha} variante="corpo" style={{ fontSize: 14 }}>
+                  {linha}
+                </Texto>
+              ))}
+              <Texto variante="fonte">
+                {rotuloFonte(versao)} · {dataBr(versao.data_validade)}
+              </Texto>
+            </View>
+          );
+        })}
+      </Cartao>
+    </View>
+  );
+}
+
+function BlocoLocalizacao({ posto, nome }: { posto: Posto; nome: string }) {
+  const localizacao = posto.localizacao;
+  // Campo não servido pela API: a aba fica como antes, sem bloco.
+  if (localizacao === undefined) return null;
+  if (localizacao === null) {
+    return (
+      <Cartao tipo="vazio">
+        <Etiqueta tipo="vazia">{MENSAGENS.localizacaoDoPosto.semPosicao}</Etiqueta>
+        <Texto variante="corpo" style={{ fontSize: 14 }}>
+          {MENSAGENS.localizacaoDoPosto.semPosicaoCorpo}
+        </Texto>
+      </Cartao>
+    );
+  }
+  const origem =
+    localizacao.fonte === "GEO-ANP" ? MENSAGENS.proximos.posicaoAnp : MENSAGENS.proximos.posicaoEstimada;
+  return (
+    <Cartao>
+      <CabecalhoSecao titulo="Localização" etiqueta={rotuloFonte(localizacao)} tipoEtiqueta="neutra" />
+      {MAPA_DO_POSTO_DISPONIVEL ? <MapaDoPosto localizacao={localizacao} nome={nome} /> : null}
+      <ParChaveValor chave="Origem da posição">
+        <Texto variante="corpoMedio">{origem}</Texto>
+      </ParChaveValor>
+      <ParChaveValor chave="Coordenada">
+        <Texto variante="mono" style={{ fontSize: 13 }}>
+          {localizacao.latitude.toFixed(5).replace(".", ",")}; {localizacao.longitude.toFixed(5).replace(".", ",")}
+        </Texto>
+      </ParChaveValor>
+      <ParChaveValor chave="Coletada pela plataforma em">
+        <Texto variante="mono">{dataBr(localizacao.coletado_em)}</Texto>
+      </ParChaveValor>
+      <Texto variante="pequeno" cor={cores.tintaSuave}>
+        {MENSAGENS.localizacaoDoPosto.evidencia}
+      </Texto>
+    </Cartao>
+  );
+}
+
+export function SecaoCadastro({
+  posto,
+  historico,
+  historicoCompleto = false,
+}: {
+  posto: Posto;
+  /** APP-04. `undefined` = histórico tipado indisponível; volta ao texto da ficha. */
+  historico?: HistoricoCadastro[];
+  historicoCompleto?: boolean;
+}) {
   const [copiado, setCopiado] = useState(false);
+  const nome = nomeProprio(posto.razao_social) || "Posto";
   const enderecoCompleto = [posto.endereco, posto.municipio, posto.uf].filter(Boolean).join(", ");
+  const situacao = posto.situacao_cadastral;
+  const posicao = posto.localizacao ?? null;
   const atendimentos = posto.fatos_recentes.filter((fato) => fato.tipo === "atendimento");
   const cadastro = posto.fatos_recentes.filter((fato) => fato.tipo === "cadastro");
 
@@ -181,10 +304,35 @@ export function SecaoCadastro({ posto }: { posto: Posto }) {
         <ParChaveValor chave="No cadastro desde">
           <Texto variante="mono">{dataBr(posto.cadastro_desde)}</Texto>
         </ParChaveValor>
+        {situacao ? (
+          <ParChaveValor chave={MENSAGENS.situacao.rotulo}>
+            <Texto variante="corpoMedio">{situacao.descricao}</Texto>
+            {situacao.autorizacao ? (
+              <Texto variante="pequeno" cor={cores.tintaSuave}>
+                Autorização {situacao.autorizacao}
+                {situacao.data_publicacao_autorizacao
+                  ? `, publicada em ${dataBr(situacao.data_publicacao_autorizacao)}`
+                  : ""}
+              </Texto>
+            ) : null}
+            <Texto variante="pequeno" cor={cores.tintaSuave}>
+              {MENSAGENS.situacao.aviso}
+            </Texto>
+          </ParChaveValor>
+        ) : null}
         <Texto variante="fonte">Fonte: ANP — cadastro de revendedores varejistas</Texto>
       </Cartao>
 
-      {enderecoCompleto ? (
+      <BlocoLocalizacao posto={posto} nome={nome} />
+
+      {posicao ? (
+        <Botao
+          rotulo="Abrir rota no app de mapas"
+          icone="rota"
+          variante="secundario"
+          onPress={() => void abrirFora(linkDeRota({ latitude: posicao.latitude, longitude: posicao.longitude }))}
+        />
+      ) : enderecoCompleto ? (
         <Botao
           rotulo="Abrir rota no app de mapas"
           icone="rota"
@@ -193,10 +341,18 @@ export function SecaoCadastro({ posto }: { posto: Posto }) {
         />
       ) : null}
       <Texto variante="pequeno" cor={cores.tintaSuave}>
-        A rota usa o endereço do cadastro. Só o destino é enviado ao app de mapas.
+        {posicao
+          ? MENSAGENS.localizacaoDoPosto.rotaPorPosicao
+          : "A rota usa o endereço do cadastro. Só o destino é enviado ao app de mapas."}
       </Texto>
 
-      {cadastro.length > 0 ? <ListaDeFatos titulo="Atualizações de cadastro" fatos={cadastro} /> : null}
+      {historico !== undefined ? (
+        historico.length > 0 ? (
+          <VersoesDoCadastro versoes={historico} completo={historicoCompleto} />
+        ) : null
+      ) : cadastro.length > 0 ? (
+        <ListaDeFatos titulo="Atualizações de cadastro" fatos={cadastro} />
+      ) : null}
       {atendimentos.length > 0 ? <ListaDeFatos titulo="Atendimentos em Procons" fatos={atendimentos} /> : null}
     </View>
   );
@@ -231,7 +387,48 @@ export function SecaoDoPosto() {
 /* Fontes e metodologia                                                        */
 /* -------------------------------------------------------------------------- */
 
-export function SecaoFontes({ posto, salvoEm }: { posto: Posto; salvoEm: number }) {
+/**
+ * Data do dado (APP-07). Três estados: campo não servido → nada (comportamento
+ * anterior); `null` → "não informada"; período → do primeiro ao último dia
+ * coberto (o fim do contrato é exclusivo).
+ */
+function LinhasDeFrescor({ carga }: { carga: CargaFonte }) {
+  const linha = (rotulo: string, valor: string) => (
+    <View key={rotulo} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+      <Texto variante="pequeno" cor={cores.tintaSuave}>
+        {rotulo}
+      </Texto>
+      <Texto variante="fonte" cor={cores.tinta} style={{ flexShrink: 1, textAlign: "right" }}>
+        {valor}
+      </Texto>
+    </View>
+  );
+  return (
+    <>
+      {carga.referencia_inicio !== undefined
+        ? linha(
+            MENSAGENS.fontes.dataDoDado,
+            carga.referencia_inicio
+              ? periodoDoDado(carga.referencia_inicio, carga.referencia_fim)
+              : MENSAGENS.fontes.naoInformada,
+          )
+        : null}
+      {carga.publicado_em ? linha(MENSAGENS.fontes.publicado, dataBr(carga.publicado_em)) : null}
+      {linha(MENSAGENS.fontes.lido, instanteBr(carga.coletado_em))}
+    </>
+  );
+}
+
+export function SecaoFontes({
+  posto,
+  salvoEm,
+  asOfDaVisao = null,
+}: {
+  posto: Posto;
+  salvoEm: number;
+  /** `as_of` pedido na rota (visão histórica); `null` na visão atual. */
+  asOfDaVisao?: string | null;
+}) {
   const [copiado, setCopiado] = useState(false);
 
   async function copiarLinkPermanente() {
@@ -257,18 +454,11 @@ export function SecaoFontes({ posto, salvoEm }: { posto: Posto; salvoEm: number 
           >
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               <Texto variante="corpoForte" style={{ flex: 1 }}>
-                {nomeFonte(carga.fonte)}
+                {rotuloFonte(carga)}
               </Texto>
               {SECAO_DA_FONTE[carga.fonte] ? <Etiqueta>{SECAO_DA_FONTE[carga.fonte] as string}</Etiqueta> : null}
             </View>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
-              <Texto variante="pequeno" cor={cores.tintaSuave}>
-                Lido pela plataforma
-              </Texto>
-              <Texto variante="fonte" cor={cores.tinta}>
-                {instanteBr(carga.coletado_em)}
-              </Texto>
-            </View>
+            <LinhasDeFrescor carga={carga} />
           </View>
         ))}
       </Cartao>
@@ -304,6 +494,16 @@ export function SecaoFontes({ posto, salvoEm }: { posto: Posto; salvoEm: number 
       </Cartao>
 
       <Cartao style={{ paddingVertical: 2, gap: 0 }}>
+        <LinhaNavegacao
+          titulo={MENSAGENS.historico.titulo}
+          subtitulo="Todos os registros públicos, do mais recente ao mais antigo"
+          onPress={() =>
+            router.push({
+              pathname: "/historico/[postoId]",
+              params: { postoId: posto.posto_id, ...(asOfDaVisao ? { as_of: asOfDaVisao } : {}) },
+            })
+          }
+        />
         <LinhaNavegacao titulo="Como os dados são reunidos" onPress={() => router.push("/sobre")} />
         <LinhaNavegacao
           titulo="Ver esta ficha no portal"

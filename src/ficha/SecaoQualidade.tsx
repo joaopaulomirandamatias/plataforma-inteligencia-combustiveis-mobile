@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import type { AgrupamentoPMQC, EnsaioPMQC, QualidadeCombustivel } from "@/api/tipos";
-import { dataBr, nomeFonte, nomeProduto } from "@/lib/formato";
+import { dataBr, rotuloFonte, rotuloProduto } from "@/lib/formato";
 import { MENSAGENS } from "@/lib/mensagens";
 import { contarEnsaios, resumirQualidade } from "@/lib/qualidade";
 import { cores, TOQUE } from "@/tema/tokens";
@@ -32,7 +32,7 @@ function LinhaEnsaio({ ensaio }: { ensaio: EnsaioPMQC }) {
     <View
       style={estilos.ensaio}
       accessible
-      accessibilityLabel={`${ensaio.ensaio}: ${resultado}, ${ensaio.classificacao}. Fonte ${nomeFonte(ensaio.fonte)}, coleta em ${dataBr(ensaio.data_coleta)}`}
+      accessibilityLabel={`${ensaio.ensaio}: ${resultado}, ${ensaio.classificacao}. Fonte ${rotuloFonte(ensaio)}, coleta em ${dataBr(ensaio.data_coleta)}`}
     >
       <View style={estilos.linhaEntre}>
         <Texto variante="corpoMedio" style={{ flex: 1, fontSize: 14 }}>
@@ -49,7 +49,7 @@ function LinhaEnsaio({ ensaio }: { ensaio: EnsaioPMQC }) {
       {/* Fonte e data repetidas em cada ensaio de propósito: o detalhe
           precisa continuar autocontido quando lido isoladamente. */}
       <Texto variante="fonte">
-        {nomeFonte(ensaio.fonte)} · {dataBr(ensaio.data_coleta)}
+        {rotuloFonte(ensaio)} · {dataBr(ensaio.data_coleta)}
       </Texto>
     </View>
   );
@@ -66,10 +66,10 @@ function CartaoAgrupamento({ agrupamento, abertoDeInicio }: { agrupamento: Agrup
       <View style={[estilos.linhaEntre, { alignItems: "flex-start" }]}>
         <View style={{ flex: 1 }}>
           <Texto variante="destaque" accessibilityRole="header">
-            {nomeProduto(agrupamento.produto)}
+            {rotuloProduto(agrupamento)}
           </Texto>
           <Texto variante="fonte">
-            Coleta em {dataBr(agrupamento.data_coleta)} · {nomeFonte(agrupamento.fonte)}
+            Coleta em {dataBr(agrupamento.data_coleta)} · {rotuloFonte(agrupamento)}
           </Texto>
         </View>
         <Etiqueta>{rotuloEnsaios}</Etiqueta>
@@ -88,7 +88,7 @@ function CartaoAgrupamento({ agrupamento, abertoDeInicio }: { agrupamento: Agrup
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: aberto }}
-        accessibilityLabel={`${aberto ? "Ocultar" : "Mostrar"} os ${rotuloEnsaios} de ${nomeProduto(agrupamento.produto)}, coleta em ${dataBr(agrupamento.data_coleta)}`}
+        accessibilityLabel={`${aberto ? "Ocultar" : "Mostrar"} os ${rotuloEnsaios} de ${rotuloProduto(agrupamento)}, coleta em ${dataBr(agrupamento.data_coleta)}`}
         onPress={() => setAberto((atual) => !atual)}
         style={estilos.revelar}
       >
