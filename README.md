@@ -190,7 +190,7 @@ e iOS; no navegador a aba mostra a lista.
 
 - **iOS:** usa o mapa do sistema, sem chave.
 - **Android:** o SDK do Google fecha o app se o build não tiver chave. Por isso
-  o modo mapa só aparece quando há chave em `app.json`
+  o modo mapa só aparece quando há chave em `app.config.ts`
   (`android.config.googleMaps.apiKey`) ou dentro do Expo Go. A chave não está no
   repositório: precisa ser criada e configurada antes do build de Android.
 - O marcador é igual para todos os postos. Cheio quer dizer posição publicada
@@ -214,5 +214,40 @@ do link. Quem decide o que existia naquele instante é a API: o app só envia a
 data e mostra o que voltar.
 
 Os identificadores de loja (`ios.bundleIdentifier`, `android.package`) ainda não
-estão definidos em `app.json`: precisam ser escolhidos antes do primeiro build
-com EAS.
+foram escolhidos. Eles entram por `PIC_APP_IOS_BUNDLE_ID` e
+`PIC_APP_ANDROID_PACKAGE` (ver `app.config.ts`) e precisam existir antes do
+primeiro build com EAS.
+
+## Links universais (APP-33)
+
+O link compartilhado aponta para o portal (`{site}/postos/{id}`, com `?as_of=`
+no link permanente). Com a associação ativa, esse mesmo link abre a ficha no
+app quando ele está instalado, e no navegador quando não está.
+
+O que já está no código:
+
+- `app.config.ts` (substitui o `app.json`, com os mesmos valores) lê
+  `EXPO_PUBLIC_PIC_SITE_URL` no build. Com `https://` e domínio público, gera
+  `ios.associatedDomains = ["applinks:{domínio}"]` e um filtro de intenção
+  Android com `autoVerify` para `https://{domínio}/postos/`. Sem a variável,
+  com `http`, `localhost`, IP ou porta, nada é associado.
+- `src/app/+native-intent.tsx` recebe o link antes do roteador e o reduz a
+  `/postos/{id}`, levando da query só o `as_of`. A rota `src/app/postos/[postoId].tsx`
+  lê `as_of` e abre a mesma visão histórica. Link que não é de ficha segue como
+  veio.
+- Testes em `src/testes/links-universais.test.tsx` (configuração, leitura do
+  link e entrega de `postoId`/`as_of` pelo roteador).
+
+O que falta para ativar (nenhum desses valores existe ainda):
+
+1. **Domínio próprio** do portal em `EXPO_PUBLIC_PIC_SITE_URL` (e
+   `PIC_SITE_URL` no portal). Com o domínio provisório a associação teria de
+   ser refeita na troca.
+2. **Team ID da Apple** e **bundle** (`PIC_APP_IOS_BUNDLE_ID`), com a
+   capacidade *Associated Domains* no App ID. O portal publica
+   `TEAMID.bundle` em `PIC_APP_IOS_APP_IDS`.
+3. **Pacote Android** (`PIC_APP_ANDROID_PACKAGE`, o mesmo no portal) e a
+   **impressão SHA-256 do certificado de assinatura** (Play App Signing; e a de
+   upload para testes fora da loja) em `PIC_APP_ANDROID_SHA256_CERTS` no portal.
+4. Build nativo novo (a associação não chega por atualização OTA) e conferência
+   nas ferramentas das lojas. Ainda não testado em aparelho.

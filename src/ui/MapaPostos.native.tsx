@@ -28,7 +28,7 @@ export type { MapaPostosProps } from "./MapaPostos";
 /**
  * No iOS o mapa é o do sistema e não pede chave. No Android o SDK do Google
  * FECHA o app se não houver chave no build; por isso o mapa só é oferecido
- * quando a chave está configurada em `app.json` — ou dentro do Expo Go, que
+ * quando a chave está configurada em `app.config.ts` — ou dentro do Expo Go, que
  * traz a própria.
  */
 export const MAPA_DISPONIVEL: boolean =
