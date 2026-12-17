@@ -6,7 +6,9 @@
  * abaixo É a allowlist — operação `planned` ou `restricted` não tem função
  * aqui, e a ausência é deliberada.
  *
- * Hoje a API é anônima: nenhuma credencial é enviada.
+ * A API é anônima: nenhuma credencial de pessoa é enviada. A única exceção é
+ * o segredo do APARELHO nas rotas de alertas (APP-31), no cabeçalho
+ * `X-Aparelho-Segredo`, e só depois de o usuário ligar os alertas.
  *
  * Rotas e parâmetros NOVOS (APP-02, APP-03, APP-04, APP-08) ainda não estão
  * na API de produção. Rota nova que responda 404 chega às telas como
@@ -16,7 +18,12 @@
  * mostraria como se fosse o resultado pedido.
  */
 import {
+  paraAparelhoRegistrado,
+  paraAssinatura,
   paraContextoRegional,
+  paraEstadoAparelho,
+  paraListaAssinaturas,
+  paraPaginaAlertas,
   paraListaMunicipios,
   paraMapaPostos,
   paraPaginaHistorico,
@@ -27,7 +34,13 @@ import {
   RespostaForaDoContrato,
 } from "@/api/borda";
 import type {
+  AssinaturaAlerta,
   ContextoRegional,
+  CredencialAparelho,
+  EstadoAparelho,
+  ListaAssinaturas,
+  PaginaAlertas,
+  TipoAlerta,
   ListaMunicipios,
   MapaPostos,
   OrdemPostos,
@@ -47,7 +60,14 @@ export function origemDaApi(): string {
   return configurada || ORIGEM_PADRAO;
 }
 
-export type MotivoFalha = "sem_conexao" | "tempo_esgotado" | "nao_encontrado" | "recusada" | "indisponivel";
+export type MotivoFalha =
+  | "sem_conexao"
+  | "tempo_esgotado"
+  | "nao_encontrado"
+  | "recusada"
+  | "indisponivel"
+  /** 401 das rotas de aparelho: credencial desconhecida, apagada ou expirada. */
+  | "nao_autorizado";
 
 /**
  * Toda falha de consulta chega às telas nesta forma. `motivo` decide a
@@ -74,7 +94,17 @@ export function montarUrl(caminho: string, parametros: Parametros = {}): string 
   return `${origemDaApi()}${caminho}${consulta ? `?${consulta}` : ""}`;
 }
 
-async function obter(caminho: string, parametros?: Parametros, sinal?: AbortSignal): Promise<unknown> {
+interface Pedido {
+  metodo?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  parametros?: Parametros;
+  corpo?: unknown;
+  /** Credencial do aparelho (APP-31). O segredo vai só no cabeçalho. */
+  segredo?: string;
+  sinal?: AbortSignal;
+}
+
+async function pedir(caminho: string, pedido: Pedido = {}): Promise<unknown> {
+  const { metodo = "GET", parametros, corpo, segredo, sinal } = pedido;
   const controle = new AbortController();
   let esgotou = false;
   const relogio = setTimeout(() => {
@@ -84,10 +114,16 @@ async function obter(caminho: string, parametros?: Parametros, sinal?: AbortSign
   const aoCancelar = () => controle.abort();
   sinal?.addEventListener("abort", aoCancelar);
 
+  const cabecalhos: Record<string, string> = { Accept: "application/json" };
+  if (corpo !== undefined) cabecalhos["Content-Type"] = "application/json";
+  if (segredo !== undefined) cabecalhos["X-Aparelho-Segredo"] = segredo;
+
   let resposta: Response;
   try {
     resposta = await fetch(montarUrl(caminho, parametros), {
-      headers: { Accept: "application/json" },
+      method: metodo,
+      headers: cabecalhos,
+      ...(corpo !== undefined ? { body: JSON.stringify(corpo) } : {}),
       signal: controle.signal,
     });
   } catch {
@@ -106,17 +142,23 @@ async function obter(caminho: string, parametros?: Parametros, sinal?: AbortSign
     }
     const codigo = typeof problema.codigo === "string" ? problema.codigo : null;
     if (resposta.status === 404) throw new FalhaDeConsulta("nao_encontrado", 404, codigo);
-    if (resposta.status === 400 || resposta.status === 422) {
+    if (resposta.status === 401) throw new FalhaDeConsulta("nao_autorizado", 401, codigo);
+    if (resposta.status === 400 || resposta.status === 409 || resposta.status === 422) {
       throw new FalhaDeConsulta("recusada", resposta.status, codigo);
     }
     throw new FalhaDeConsulta("indisponivel", resposta.status, codigo);
   }
 
+  if (resposta.status === 204) return null;
   try {
     return await resposta.json();
   } catch {
     throw new FalhaDeConsulta("indisponivel", resposta.status);
   }
+}
+
+function obter(caminho: string, parametros?: Parametros, sinal?: AbortSignal): Promise<unknown> {
+  return pedir(caminho, { parametros, sinal });
 }
 
 /** Aplica a borda; resposta fora do contrato vira indisponibilidade honesta. */
@@ -260,5 +302,73 @@ export const api = {
   /** `GET /v1/municipios?uf=` — cidades com posto vigente na UF (APP-08). */
   async municipios(uf: string, sinal?: AbortSignal): Promise<ListaMunicipios> {
     return naBorda(paraListaMunicipios, await obter("/v1/municipios", { uf }, sinal));
+  },
+
+  /* ---------------------------- alertas (APP-31) ---------------------------- */
+
+  /**
+   * `POST /v1/aparelhos`. Só é chamado depois do consentimento explícito na
+   * tela de Alertas. O corpo leva no máximo o token de push; `{}` registra
+   * sem push (a central funciona igual).
+   */
+  async registrarAparelho(
+    tokenPush: string | null,
+  ): Promise<{ credencial: CredencialAparelho; estado: EstadoAparelho }> {
+    const corpo = tokenPush ? { token_push: tokenPush } : {};
+    return naBorda(paraAparelhoRegistrado, await pedir("/v1/aparelhos", { metodo: "POST", corpo }));
+  },
+
+  /** `PATCH /v1/aparelhos/{id}` — troca ou desliga (`null`) o token de push. */
+  async atualizarAparelho(credencial: CredencialAparelho, tokenPush: string | null): Promise<EstadoAparelho> {
+    const bruto = await pedir(`/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}`, {
+      metodo: "PATCH",
+      corpo: { token_push: tokenPush },
+      segredo: credencial.segredo,
+    });
+    return naBorda(paraEstadoAparelho, bruto);
+  },
+
+  /** `DELETE /v1/aparelhos/{id}` — apaga aparelho, token, assinaturas e central. */
+  async apagarAparelho(credencial: CredencialAparelho): Promise<void> {
+    await pedir(`/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}`, {
+      metodo: "DELETE",
+      segredo: credencial.segredo,
+    });
+  },
+
+  /** `GET /v1/aparelhos/{id}/assinaturas`. */
+  async assinaturas(credencial: CredencialAparelho, sinal?: AbortSignal): Promise<ListaAssinaturas> {
+    const bruto = await pedir(`/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}/assinaturas`, {
+      segredo: credencial.segredo,
+      sinal,
+    });
+    return naBorda(paraListaAssinaturas, bruto);
+  },
+
+  /** `PUT /v1/aparelhos/{id}/assinaturas/{posto_id}/{tipo}` — idempotente. */
+  async assinar(credencial: CredencialAparelho, postoId: string, tipo: TipoAlerta): Promise<AssinaturaAlerta> {
+    const bruto = await pedir(
+      `/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}/assinaturas/${encodeURIComponent(postoId)}/${encodeURIComponent(tipo)}`,
+      { metodo: "PUT", segredo: credencial.segredo },
+    );
+    return naBorda(paraAssinatura, bruto);
+  },
+
+  /** `DELETE /v1/aparelhos/{id}/assinaturas/{posto_id}/{tipo}` — idempotente. */
+  async desassinar(credencial: CredencialAparelho, postoId: string, tipo: TipoAlerta): Promise<void> {
+    await pedir(
+      `/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}/assinaturas/${encodeURIComponent(postoId)}/${encodeURIComponent(tipo)}`,
+      { metodo: "DELETE", segredo: credencial.segredo },
+    );
+  },
+
+  /** `GET /v1/aparelhos/{id}/alertas` — central, do mais novo ao mais antigo. */
+  async alertas(credencial: CredencialAparelho, cursor?: string | null, sinal?: AbortSignal): Promise<PaginaAlertas> {
+    const bruto = await pedir(`/v1/aparelhos/${encodeURIComponent(credencial.aparelho_id)}/alertas`, {
+      parametros: { cursor, limit: 50 },
+      segredo: credencial.segredo,
+      sinal,
+    });
+    return naBorda(paraPaginaAlertas, bruto);
   },
 };

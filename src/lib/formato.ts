@@ -156,7 +156,6 @@ const NOMES_FONTES: Record<string, string> = {
   F01: "ANP · cadastro",
   F02: "ANP · PMQC",
   F03: "ANP · preços",
-  F06: "Senacon · Sindec",
   "GEO-ANP": "ANP · GEO",
   "GEO-01": "Estimada pelo endereço",
 };
@@ -175,7 +174,6 @@ export const SECAO_DA_FONTE: Record<string, string> = {
   F01: "Cadastro",
   F02: "Qualidade",
   F03: "Preços",
-  F06: "Atendimentos",
   "GEO-ANP": "Localização",
   "GEO-01": "Localização",
 };

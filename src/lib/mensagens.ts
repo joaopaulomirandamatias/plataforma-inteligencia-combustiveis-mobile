@@ -200,6 +200,46 @@ export const MENSAGENS = {
     emBreve:
       "Horário, serviços, formas de pagamento e preço informado pelo posto aparecerão aqui " +
       "quando a publicação governada da plataforma de gestão estiver ligada à API pública.",
+    nadaPublicado: "Nada publicado pelo posto",
+    nadaPublicadoCorpo:
+      "Não há informação do posto disponível agora. Isso não diz nada sobre o posto: muitos " +
+      "estabelecimentos não publicam informações aqui.",
+    nadaNaVisaoHistorica:
+      "O que o posto informa não tem versão histórica: a visão em outra data mostra só os " +
+      "dados oficiais. Volte para a visão atual para ver o que o posto publicou.",
+    publicadoEm: (data: string) => `Publicado pelo posto em ${data}`,
+    declaradoEm: (data: string) => `Informado pelo posto em ${data}`,
+    horario: "Horário de funcionamento",
+    servicos: "Serviços",
+    pagamento: "Formas de pagamento",
+    precos: "Preço informado pelo posto",
+    precosAviso:
+      "Preço que o próprio posto informou. Não é o preço observado pela ANP e não entra em " +
+      "médias nem no gráfico. Diferença entre os dois é mostrada lado a lado, sem juízo.",
+    precoAnp: "Para comparar: preço observado pela ANP",
+    precoAnpAviso: "Fonte oficial, na semana da pesquisa. Pode ser de outra data e de outro produto.",
+    semPrecoAnp: "A pesquisa da ANP não tem preço deste posto na semana mais recente.",
+    promocoes: "Promoções do posto",
+    validoAte: (data: string) => `Válida até ${data}`,
+    vigencia: (inicio: string, fim: string | null) => (fim ? `Vale de ${inicio} a ${fim}` : `Vale desde ${inicio}`),
+    formaDoPreco: (forma: string) => `No pagamento: ${forma}`,
+    excecoes: "Exceções informadas",
+    copiaGuardada:
+      "Sem conexão, esta aba mostra a cópia guardada: a data de publicação acima é a da cópia.",
+  },
+
+  manifestacao: {
+    secao: "Manifestações do posto",
+    secaoCorpo:
+      "Respostas do posto sobre dados desta ficha. O dado oficial continua exibido como a " +
+      "fonte publicou: a manifestação não o altera.",
+    emRevisao: "Revisão pedida pelo posto",
+    emRevisaoPadrao:
+      "O posto pediu revisão deste item e a plataforma aceitou analisar. Isso não indica que " +
+      "o dado esteja errado.",
+    respondidoPadrao: "Texto do posto. Não altera o dado oficial.",
+    desde: (data: string) => `Exibida desde ${data}`,
+    sobre: (alvo: string) => `Sobre: ${alvo}`,
   },
 
   localizacao: {
@@ -242,15 +282,45 @@ export const MENSAGENS = {
 
   alertas: {
     explicacao:
-      "Um alerta avisa que uma fonte publicou algo novo sobre um posto favorito. Ele não " +
-      "indica problema.",
-    emBreve: {
-      titulo: "Avisos ainda não disponíveis",
-      corpo:
-        "Para avisar você, a plataforma precisa de um serviço de notificações que ainda " +
-        "está em construção. Enquanto isso, as novidades aparecem ao abrir a ficha de um " +
-        "favorito.",
+      "Um alerta avisa que uma fonte publicou algo novo sobre um posto que você escolheu " +
+      "acompanhar. Ele não indica problema, e a falta de alerta não atesta nada.",
+    consentimento: "Receber alertas neste aparelho",
+    consentimentoCorpo:
+      "Desligado até você escolher. Ao ligar, o app registra este aparelho na plataforma " +
+      "com um código aleatório, sem nome, e-mail, telefone ou localização.",
+    registrando: "Registrando este aparelho…",
+    indisponivel: "Alertas indisponíveis no momento",
+    indisponivelCorpo:
+      "O serviço de alertas não está ligado agora. Nada foi registrado. Tente de novo mais tarde.",
+    expirou:
+      "Este aparelho deixou de estar registrado (por exemplo, depois de muito tempo sem uso). " +
+      "Ligue de novo para voltar a receber alertas.",
+    semPush:
+      "Por enquanto os alertas aparecem só aqui, na central. O aviso na tela do celular " +
+      "depende de uma próxima versão do app, e o app não pede permissão de notificação.",
+    acompanhados: "Postos acompanhados",
+    nenhumAcompanhado:
+      "Nenhum posto acompanhado. Abra a ficha de um posto e escolha o que acompanhar.",
+    central: "Central de alertas",
+    centralVazia:
+      "Nenhum alerta por enquanto. A falta de alerta não diz nada sobre o posto: só que " +
+      "nenhuma fonte publicou novidade depois que você passou a acompanhar.",
+    apagar: "Desligar e apagar tudo",
+    apagarConfirmacao:
+      "Isso apaga o registro deste aparelho, os postos acompanhados e a central de alertas, " +
+      "aqui e no servidor. Não dá para desfazer.",
+    apagado: "Alertas desligados. O registro deste aparelho foi apagado.",
+    falhaAoApagar:
+      "Não foi possível apagar agora. O registro continua guardado para você tentar de novo.",
+    naFicha: {
+      titulo: "Alertas deste posto",
+      ligar: "Receber alertas deste posto",
+      ligarCorpo: "Ligue os alertas na aba Alertas para escolher o que acompanhar",
+      corpo: "Você recebe aviso quando a fonte publicar algo novo. Não indica problema.",
+      limite: "Limite de postos acompanhados atingido. Desligue algum na aba Alertas.",
     },
+    oQueFazer: "Abrir a ficha",
+    carregarMais: "Carregar alertas anteriores",
   },
 
   conta: {
@@ -370,7 +440,13 @@ export const FONTES_DO_APP = [
   { sigla: "ANP · PMQC", descricao: "Amostras e ensaios do monitoramento da qualidade dos combustíveis.", status: "dados datados" },
   { sigla: "ANP · preços", descricao: "Valores observados na pesquisa semanal, quando houver coleta.", status: "cobertura parcial" },
   { sigla: "ANP · GEO", descricao: "Coordenadas publicadas para localizar os postos no mapa.", status: "origem visível" },
-  { sigla: "Senacon · Sindec", descricao: "Atendimentos registrados pelos Procons, vinculados por CNPJ exato.", status: "contexto oficial" },
+] as const;
+
+/** Tipos de aviso do contrato (APP-31), na ordem exibida. */
+export const TIPOS_DE_ALERTA = [
+  { tipo: "qualidade_pmqc", rotulo: "Nova coleta de qualidade", descricao: "Quando a ANP publicar no PMQC uma coleta deste posto" },
+  { tipo: "preco_semanal", rotulo: "Novo preço na pesquisa", descricao: "Quando a pesquisa semanal da ANP passar pelo posto" },
+  { tipo: "cadastro", rotulo: "Mudança no cadastro", descricao: "Razão social, CNPJ, bandeira, endereço ou autorização na ANP" },
 ] as const;
 
 export function mensagemDeFalha(motivo: MotivoFalha): { titulo: string; corpo: string } {
@@ -390,5 +466,6 @@ export function todosOsTextos(): string[] {
   };
   visitar(MENSAGENS);
   visitar(FONTES_DO_APP);
+  visitar(TIPOS_DE_ALERTA);
   return saida;
 }

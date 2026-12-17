@@ -88,7 +88,7 @@ que permite abrir o app num navegador e conferir as telas sem aparelho.
 | Linha do tempo | `/historico/{posto_id}?as_of=` | `GET /v1/postos/{id}/historico` |
 | Perto de mim (lista e mapa) | `/mapa` | `GET /v1/postos/mapa` (modo raio) |
 | Favoritos | `/favoritos` | — (guardado no aparelho) |
-| Alertas | `/alertas` | — (depende de serviço ainda inexistente) |
+| Alertas | `/alertas` | `POST/PATCH/DELETE /v1/aparelhos`, `…/assinaturas`, `…/alertas` (só depois do consentimento; 503 `alertas_desligados` ou 404 = "Alertas indisponíveis no momento") |
 | Conta e privacidade | `/conta` | — |
 | Sobre os dados | `/sobre` | — |
 | Canais oficiais | `/guia/canais?posto=` | — (lê a ficha já guardada) |
@@ -205,9 +205,17 @@ empacotamento para iOS e Android. **Ainda não foi aberto num aparelho.**
 
 Os testes que o consumidor pode pedir no posto e o
 que conferir no local (dependem de conteúdo com referência jurídica revisada),
-calculadora etanol × gasolina e as telas que dependem de backend novo (dados
-declarados pelo posto, alertas, conta com sincronização). O detalhe e a ordem
-estão no backlog do app, no repositório de docs.
+calculadora etanol × gasolina e a conta com sincronização. O detalhe e a
+ordem estão no backlog do app, no repositório de docs.
+
+Pendências dos alertas (APP-31): a credencial do aparelho fica no AsyncStorage
+atrás da interface `Cofre` (`src/alertas/cofre.ts`) até `expo-secure-store`
+entrar com a próxima build nativa; o push fica atrás de `ProvedorDePush`
+(`src/alertas/push.ts`) e hoje não pede permissão nem obtém token — os
+alertas aparecem só na central.
+
+Atendimentos de Procon (F06, Sindec) não aparecem na ficha desde 2026-12-17,
+até o gate de privacidade: a borda descarta o tipo e a fonte.
 
 A ficha abre em outra data pelo seletor no cabeçalho ou pelo parâmetro `as_of`
 do link. Quem decide o que existia naquele instante é a API: o app só envia a

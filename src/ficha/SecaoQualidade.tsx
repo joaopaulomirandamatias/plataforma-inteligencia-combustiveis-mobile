@@ -2,7 +2,8 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import type { AgrupamentoPMQC, EnsaioPMQC, QualidadeCombustivel } from "@/api/tipos";
+import type { AgrupamentoPMQC, EnsaioPMQC, Manifestacao, QualidadeCombustivel } from "@/api/tipos";
+import { ManifestacoesJunto } from "@/ficha/Declarado";
 import { dataBr, rotuloFonte, rotuloProduto } from "@/lib/formato";
 import { MENSAGENS } from "@/lib/mensagens";
 import { contarEnsaios, resumirQualidade } from "@/lib/qualidade";
@@ -111,7 +112,14 @@ function CartaoAgrupamento({ agrupamento, abertoDeInicio }: { agrupamento: Agrup
   );
 }
 
-export function SecaoQualidade({ qualidade }: { qualidade: QualidadeCombustivel }) {
+export function SecaoQualidade({
+  qualidade,
+  manifestacoes = [],
+}: {
+  qualidade: QualidadeCombustivel;
+  /** APP-21: manifestações do posto sobre esta seção; exibidas depois dos dados. */
+  manifestacoes?: Manifestacao[];
+}) {
   const resumo = resumirQualidade(qualidade);
 
   if (resumo.agrupamentos === 0) {
@@ -142,6 +150,7 @@ export function SecaoQualidade({ qualidade }: { qualidade: QualidadeCombustivel 
             </View>
           ))}
         </Cartao>
+        <ManifestacoesJunto itens={manifestacoes} />
         <Cartao style={{ paddingVertical: 2, gap: 0 }}>
           <LinhaNavegacao
             titulo="Como ler um resultado"
@@ -189,6 +198,8 @@ export function SecaoQualidade({ qualidade }: { qualidade: QualidadeCombustivel 
           abertoDeInicio={indice === 0}
         />
       ))}
+
+      <ManifestacoesJunto itens={manifestacoes} />
 
       <Aviso>{MENSAGENS.avisoAmostragem}</Aviso>
       <Cartao style={{ paddingVertical: 2, gap: 0 }}>

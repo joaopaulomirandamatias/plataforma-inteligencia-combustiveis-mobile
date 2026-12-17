@@ -1,7 +1,8 @@
 import { StyleSheet, View } from "react-native";
 
 import { FalhaDeConsulta } from "@/api/cliente";
-import type { ContextoRegional, Fato, HistoricoPreco, ItemContextoRegional, MediaRegional, PrecoSemanal } from "@/api/tipos";
+import type { ContextoRegional, Declarado, Fato, HistoricoPreco, ItemContextoRegional, MediaRegional, PrecoSemanal } from "@/api/tipos";
+import { CartaoPrecosDeclarados } from "@/ficha/Declarado";
 import { GraficoPrecos } from "@/ficha/GraficoPrecos";
 import {
   dataBr,
@@ -161,6 +162,7 @@ export function SecaoPrecos({
   serie,
   serieCarregando = false,
   historico,
+  declarado,
 }: {
   contexto: ContextoRegional | undefined;
   carregando: boolean;
@@ -172,6 +174,12 @@ export function SecaoPrecos({
   serieCarregando?: boolean;
   /** APP-04. `undefined` = histórico tipado indisponível; volta ao texto. */
   historico?: HistoricoPreco[];
+  /**
+   * APP-20. Preço informado pelo posto: cartão próprio, tracejado e rotulado,
+   * depois dos cartões da ANP. Nunca entra no cartão oficial, nas médias nem
+   * no gráfico.
+   */
+  declarado?: Declarado | null;
 }) {
   const precosAnteriores = fatos.filter((fato) => fato.tipo === "preco");
   const temHistorico = historico !== undefined ? historico.length > 0 : precosAnteriores.length > 0;
@@ -203,6 +211,8 @@ export function SecaoPrecos({
       ) : null}
 
       {contexto && contexto.itens.length > 0 ? <Aviso>{MENSAGENS.precos.avisoRegional}</Aviso> : null}
+
+      {declarado ? <CartaoPrecosDeclarados declarado={declarado} /> : null}
 
       <View style={{ gap: 8 }}>
         <Texto variante="rotulo" accessibilityRole="header">

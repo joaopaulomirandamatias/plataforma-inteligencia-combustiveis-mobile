@@ -7,6 +7,8 @@ import { useContextoRegional, useHistorico, usePosto, useSerieDePrecos } from "@
 import type { HistoricoCadastro, HistoricoPreco } from "@/api/tipos";
 import { useLoja } from "@/armazenamento/loja";
 import { alternarFavorito, ehFavorito, lojaFavoritos, registrarVisita } from "@/armazenamento/usuario";
+import { AlertasDoPosto } from "@/alertas/AlertasDoPosto";
+import { manifestacoesDaSecao } from "@/ficha/Declarado";
 import { SecaoPrecos } from "@/ficha/SecaoPrecos";
 import { SecaoQualidade } from "@/ficha/SecaoQualidade";
 import { FolhaCompartilhar, FolhaOutraData } from "@/ficha/Folhas";
@@ -254,7 +256,14 @@ export default function Ficha() {
         {/* A `key` refaz a entrada a cada troca de aba. */}
         <Entrada key={aba}>
         {aba === "resumo" ? <SecaoResumo posto={posto} contexto={contexto.data} irPara={setAba} /> : null}
-        {aba === "qualidade" ? <SecaoQualidade qualidade={posto.qualidade_combustivel} /> : null}
+        {/* Assinar alertas só na visão atual: alerta é sobre publicação nova. */}
+        {aba === "resumo" && !asOf ? <AlertasDoPosto postoId={posto.posto_id} /> : null}
+        {aba === "qualidade" ? (
+          <SecaoQualidade
+            qualidade={posto.qualidade_combustivel}
+            manifestacoes={manifestacoesDaSecao(posto, "qualidade_combustivel")}
+          />
+        ) : null}
         {aba === "precos" ? (
           <SecaoPrecos
             contexto={contexto.data}
@@ -264,6 +273,7 @@ export default function Ficha() {
             serie={serie.data}
             serieCarregando={serie.isPending && !serie.isError}
             historico={historicoPreco}
+            declarado={posto.declarado}
           />
         ) : null}
         {aba === "cadastro" ? (
@@ -273,7 +283,9 @@ export default function Ficha() {
             historicoCompleto={historico.data !== undefined && !historico.hasNextPage}
           />
         ) : null}
-        {aba === "posto" ? <SecaoDoPosto /> : null}
+        {aba === "posto" ? (
+          <SecaoDoPosto posto={posto} contexto={contexto.data} asOf={asOf} copiaGuardada={copiaAntiga} />
+        ) : null}
         {aba === "fontes" ? <SecaoFontes posto={posto} salvoEm={ficha.dataUpdatedAt} asOfDaVisao={asOf} /> : null}
         </Entrada>
       </Corpo>

@@ -13,7 +13,12 @@
  * recebe o que passou por ela.
  */
 
-export type TipoFato = "cadastro" | "pmqc" | "preco" | "atendimento" | "autuacao" | "aferição";
+/**
+ * Tipos de fato exibidos. `atendimento` (F06, Sindec/Procon) saiu da ficha
+ * pública por decisão de produto de 2026-12-17, até o gate de privacidade: a
+ * borda descarta o tipo e a fonte antes de chegar à tela ou ao cache.
+ */
+export type TipoFato = "cadastro" | "pmqc" | "preco" | "autuacao" | "aferição";
 
 /**
  * CONVENÇÃO DOS CAMPOS NOVOS (histórias APP-01 a APP-12 do backlog do app).
@@ -129,6 +134,143 @@ export interface Posto {
   situacao_cadastral?: SituacaoCadastral;
   /** APP-05. `null` = sem posição viva no `as_of`; `undefined` = campo não servido. */
   localizacao?: LocalizacaoPosto | null;
+  /**
+   * APP-20. O que o PRÓPRIO POSTO informou. `undefined` = campo não servido;
+   * `null` = nada publicado, ficha com `as_of` ou leitura indisponível.
+   */
+  declarado?: Declarado | null;
+  /** APP-21. Manifestações do posto sobre fatos exibidos; `undefined` = não servido. */
+  contraditorio?: Manifestacao[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Declarado pelo estabelecimento (APP-20) e contraditório (APP-21)            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Todo texto destes blocos é TEXTO PURO do posto: exibido em `<Texto>`, nunca
+ * interpretado. Nada aqui é dado oficial nem se funde com campo oficial.
+ */
+export interface HorarioDeclarado {
+  dias: string[];
+  abre: string;
+  fecha: string;
+  excecoes: string[];
+  declarado_em: string;
+}
+
+export interface ServicoDeclarado {
+  nome: string;
+  descricao: string | null;
+  declarado_em: string;
+}
+
+export interface PagamentoDeclarado {
+  forma: string;
+  rotulo: string;
+  declarado_em: string;
+}
+
+/** Preço INFORMADO PELO POSTO. Não é observação da ANP e nunca a substitui. */
+export interface PrecoDeclarado {
+  produto: string;
+  valor: number;
+  unidade: string;
+  forma_pagamento: string | null;
+  inicio: string;
+  fim: string | null;
+  declarado_em: string;
+}
+
+/** Publicidade do posto: sempre exibida como tal. */
+export interface PromocaoDeclarada {
+  titulo: string;
+  texto: string;
+  condicoes: string | null;
+  valido_ate: string | null;
+  rotulo: string;
+  declarado_em: string;
+}
+
+export interface Declarado {
+  natureza: "declarado_pelo_estabelecimento";
+  /** Rótulo de origem pronto ("Informado pelo posto"). Sempre exibido. */
+  rotulo: string;
+  aviso: string;
+  /** Opaco: só serve para comparar igualdade. */
+  versao: string;
+  publicado_em: string;
+  horario: HorarioDeclarado[];
+  servicos: ServicoDeclarado[];
+  pagamento: PagamentoDeclarado[];
+  precos: PrecoDeclarado[];
+  promocoes: PromocaoDeclarada[];
+}
+
+export type EstadoManifestacao = "em_revisao" | "respondido";
+
+export interface Manifestacao {
+  /** `secao[:parte...]`, ex. `fatos_recentes:autuacao:2026-11-03`. */
+  fato_ref: string;
+  estado: EstadoManifestacao;
+  /** Só em `respondido`. Texto do posto, não da plataforma. */
+  manifestacao: string | null;
+  /** Dia em que o item passou a ser exibido neste estado. */
+  data: string;
+  rotulo: string;
+  aviso: string | null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Alertas (APP-31)                                                            */
+/* -------------------------------------------------------------------------- */
+
+export type TipoAlerta = "qualidade_pmqc" | "preco_semanal" | "cadastro";
+
+/** Credencial do aparelho. Vive só no cofre do aparelho, nunca no cache de consultas. */
+export interface CredencialAparelho {
+  aparelho_id: string;
+  segredo: string;
+}
+
+export interface EstadoAparelho {
+  aparelho_id: string;
+  push_registrado: boolean;
+  assinaturas: number;
+  limite_assinaturas: number;
+  inatividade_expira_dias: number;
+}
+
+export interface AssinaturaAlerta {
+  posto_id: string;
+  tipo: TipoAlerta;
+  tipo_rotulo: string;
+  criada_em: string;
+}
+
+export interface ListaAssinaturas {
+  limite_assinaturas: number;
+  itens: AssinaturaAlerta[];
+}
+
+export interface Alerta {
+  alerta_id: number;
+  posto_id: string;
+  tipo: TipoAlerta;
+  tipo_rotulo: string;
+  titulo: string;
+  o_que_disparou: string;
+  cobertura: string;
+  o_que_fazer: string;
+  data_referencia: string;
+  fonte: string;
+  fonte_rotulo: string;
+  criado_em: string;
+}
+
+export interface PaginaAlertas {
+  itens: Alerta[];
+  proximo_cursor: string | null;
 }
 
 /** Campos de disponibilidade do cartão de lista (APP-01). */

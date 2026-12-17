@@ -19,8 +19,24 @@
  * contrato vira `RespostaForaDoContrato` — melhor uma mensagem honesta de
  * indisponibilidade do que uma tela montada sobre `undefined`.
  */
+import { termosBloqueados } from "@/lib/politica";
 import type {
   AgrupamentoPMQC,
+  Alerta,
+  AssinaturaAlerta,
+  CredencialAparelho,
+  Declarado,
+  EstadoAparelho,
+  EstadoManifestacao,
+  HorarioDeclarado,
+  ListaAssinaturas,
+  Manifestacao,
+  PagamentoDeclarado,
+  PaginaAlertas,
+  PrecoDeclarado,
+  PromocaoDeclarada,
+  ServicoDeclarado,
+  TipoAlerta,
   ClassificacaoPMQC,
   ContextoRegional,
   EnsaioPMQC,
@@ -123,7 +139,13 @@ function disponibilidade(o: Bruto): DisponibilidadeDeDado {
   };
 }
 
-const TIPOS_FATO: readonly TipoFato[] = ["cadastro", "pmqc", "preco", "atendimento", "autuacao", "aferição"];
+// `atendimento` (F06) não está na lista: saiu da ficha pública em 2026-12-17,
+// até o gate de privacidade. Fato desse tipo é descartado aqui, antes da tela
+// e do cache em disco.
+const TIPOS_FATO: readonly TipoFato[] = ["cadastro", "pmqc", "preco", "autuacao", "aferição"];
+
+/** Fontes fora da ficha pública: a carga delas não é exibida nem gravada. */
+const FONTES_FORA_DA_FICHA: readonly string[] = ["F06"];
 
 function fato(bruto: unknown): Fato | null {
   const f = objeto(bruto, "fato");
@@ -131,6 +153,7 @@ function fato(bruto: unknown): Fato | null {
   // Tipo desconhecido é descartado, não exibido: a ficha só mostra fato cujo
   // tipo tem contrato público aprovado.
   if (!TIPOS_FATO.includes(tipo)) return null;
+  if (typeof f.fonte === "string" && FONTES_FORA_DA_FICHA.includes(f.fonte.trim().toUpperCase())) return null;
   return semAusentes({
     tipo,
     data_validade: texto(f.data_validade, "fato.data_validade"),
@@ -266,14 +289,179 @@ export function paraPosto(bruto: unknown): Posto {
     municipio: textoOuNulo(p.municipio),
     uf: textoOuNulo(p.uf),
     cadastro_desde: textoOuNulo(p.cadastro_desde),
-    cargas: (Array.isArray(p.cargas) ? p.cargas : []).map(carga),
+    cargas: (Array.isArray(p.cargas) ? p.cargas : [])
+      .map(carga)
+      .filter((c) => !FONTES_FORA_DA_FICHA.includes(c.fonte.trim().toUpperCase())),
     fatos_recentes: (Array.isArray(p.fatos_recentes) ? p.fatos_recentes : [])
       .map(fato)
       .filter((f): f is Fato => f !== null),
     qualidade_combustivel: qualidade(p.qualidade_combustivel),
     situacao_cadastral: situacao(p.situacao_cadastral),
     localizacao: localizacao(p),
+    declarado: declarado(p),
+    contraditorio: contraditorio(p),
   });
+}
+
+/* ---------------------- declarado e contraditório ----------------------- */
+
+/**
+ * Texto do posto: precisa ser texto não vazio e passar pelo léxico bloqueado.
+ * A API já garante isso; a borda confere de novo e, se falhar, o ITEM inteiro
+ * sai (nunca o texto parcial). Texto puro: nada aqui é interpretado.
+ */
+function textoDoPosto(valor: unknown): string | null {
+  if (typeof valor !== "string" || valor.trim() === "") return null;
+  if (termosBloqueados(valor).length > 0) return null;
+  return valor;
+}
+
+/** Texto opcional do posto: `null` admitido; texto bloqueado invalida o item. */
+function textoDoPostoOpcional(valor: unknown): string | null | false {
+  if (valor === null || valor === undefined) return null;
+  return textoDoPosto(valor) ?? false;
+}
+
+function instante(valor: unknown): string | null {
+  return typeof valor === "string" && !Number.isNaN(Date.parse(valor)) ? valor : null;
+}
+
+const HORA = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+function horarioDeclarado(bruto: unknown): HorarioDeclarado | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const h = bruto as Bruto;
+  const declarado_em = instante(h.declarado_em);
+  if (!declarado_em || typeof h.abre !== "string" || !HORA.test(h.abre)) return null;
+  if (typeof h.fecha !== "string" || !HORA.test(h.fecha)) return null;
+  const dias = Array.isArray(h.dias) ? h.dias.map(textoDoPosto) : [];
+  if (dias.length === 0 || dias.some((d) => d === null)) return null;
+  const excecoes = Array.isArray(h.excecoes) ? h.excecoes.map(textoDoPosto) : [];
+  if (excecoes.some((e) => e === null)) return null;
+  return { dias: dias as string[], abre: h.abre, fecha: h.fecha, excecoes: excecoes as string[], declarado_em };
+}
+
+function servicoDeclarado(bruto: unknown): ServicoDeclarado | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const s = bruto as Bruto;
+  const nome = textoDoPosto(s.nome);
+  const descricao = textoDoPostoOpcional(s.descricao);
+  const declarado_em = instante(s.declarado_em);
+  if (!nome || descricao === false || !declarado_em) return null;
+  return { nome, descricao, declarado_em };
+}
+
+function pagamentoDeclarado(bruto: unknown): PagamentoDeclarado | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const p = bruto as Bruto;
+  const forma = textoDoPosto(p.forma);
+  const rotuloForma = textoDoPosto(p.rotulo);
+  const declarado_em = instante(p.declarado_em);
+  if (!forma || !rotuloForma || !declarado_em) return null;
+  return { forma, rotulo: rotuloForma, declarado_em };
+}
+
+function precoDeclarado(bruto: unknown): PrecoDeclarado | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const p = bruto as Bruto;
+  const produto = textoDoPosto(p.produto);
+  const unidade = textoDoPosto(p.unidade);
+  const forma_pagamento = textoDoPostoOpcional(p.forma_pagamento);
+  const declarado_em = instante(p.declarado_em);
+  const inicio = typeof p.inicio === "string" && p.inicio.trim() !== "" ? p.inicio : null;
+  const fim = typeof p.fim === "string" && p.fim.trim() !== "" ? p.fim : null;
+  if (!produto || !unidade || forma_pagamento === false || !declarado_em || !inicio) return null;
+  if (typeof p.valor !== "number" || !Number.isFinite(p.valor) || p.valor <= 0) return null;
+  return { produto, valor: p.valor, unidade, forma_pagamento, inicio, fim, declarado_em };
+}
+
+function promocaoDeclarada(bruto: unknown): PromocaoDeclarada | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const p = bruto as Bruto;
+  // Promoção sem a marca de publicidade não é exibida: a ficha não mostra
+  // conteúdo promocional que possa passar por informação.
+  if (p.publicidade !== true) return null;
+  const titulo = textoDoPosto(p.titulo);
+  const corpo = textoDoPosto(p.texto);
+  const condicoes = textoDoPostoOpcional(p.condicoes);
+  const declarado_em = instante(p.declarado_em);
+  if (!titulo || !corpo || condicoes === false || !declarado_em) return null;
+  return {
+    titulo,
+    texto: corpo,
+    condicoes,
+    valido_ate: typeof p.valido_ate === "string" && p.valido_ate.trim() !== "" ? p.valido_ate : null,
+    rotulo: rotulo(p.rotulo) ?? "Publicidade",
+    declarado_em,
+  };
+}
+
+function itensValidos<T>(valor: unknown, converter: (bruto: unknown) => T | null): T[] {
+  return (Array.isArray(valor) ? valor : []).map(converter).filter((item): item is T => item !== null);
+}
+
+/**
+ * APP-20. Ausente → `undefined` (comportamento anterior); `null` → `null`;
+ * bloco fora do contrato → `undefined`, como se não tivesse sido servido.
+ * `versao` (opaca) entra só para comparar igualdade; nenhum identificador
+ * interno atravessa.
+ */
+function declarado(p: Bruto): Declarado | null | undefined {
+  if (!("declarado" in p)) return undefined;
+  const valor = p.declarado;
+  if (valor === null) return null;
+  if (typeof valor !== "object" || Array.isArray(valor)) return undefined;
+  const d = valor as Bruto;
+  if (d.natureza !== "declarado_pelo_estabelecimento") return undefined;
+  const rotuloOrigem = rotulo(d.rotulo);
+  const aviso = rotulo(d.aviso);
+  const publicado_em = instante(d.publicado_em);
+  if (!rotuloOrigem || !aviso || !publicado_em || typeof d.versao !== "string") return undefined;
+  if (termosBloqueados(`${rotuloOrigem} ${aviso}`).length > 0) return undefined;
+  return {
+    natureza: "declarado_pelo_estabelecimento",
+    rotulo: rotuloOrigem,
+    aviso,
+    versao: d.versao,
+    publicado_em,
+    horario: itensValidos(d.horario, horarioDeclarado),
+    servicos: itensValidos(d.servicos, servicoDeclarado),
+    pagamento: itensValidos(d.pagamento, pagamentoDeclarado),
+    precos: itensValidos(d.precos, precoDeclarado),
+    promocoes: itensValidos(d.promocoes, promocaoDeclarada),
+  };
+}
+
+function manifestacao(bruto: unknown): Manifestacao | null {
+  if (bruto === null || typeof bruto !== "object" || Array.isArray(bruto)) return null;
+  const m = bruto as Bruto;
+  const fato_ref = rotulo(m.fato_ref);
+  const data = rotulo(m.data);
+  if (!fato_ref || !data) return null;
+  const texto = m.manifestacao === undefined || m.manifestacao === null ? null : textoDoPosto(m.manifestacao);
+  if (m.manifestacao !== undefined && m.manifestacao !== null && texto === null) return null;
+  // Sem `estado` (versão anterior do contrato), o item com texto é resposta.
+  const estado: EstadoManifestacao | null =
+    m.estado === "em_revisao" || m.estado === "respondido" ? m.estado : m.estado === undefined && texto ? "respondido" : null;
+  if (!estado) return null;
+  // Resposta sem texto não tem o que exibir; revisão nunca traz texto.
+  if (estado === "respondido" && !texto) return null;
+  const aviso = rotulo(m.aviso) ?? null;
+  if (aviso && termosBloqueados(aviso).length > 0) return null;
+  return {
+    fato_ref,
+    estado,
+    manifestacao: estado === "respondido" ? texto : null,
+    data,
+    rotulo: rotulo(m.rotulo) ?? "Manifestação do posto",
+    aviso,
+  };
+}
+
+/** APP-21. Ausente → `undefined`; itens fora do contrato saem um a um. */
+function contraditorio(p: Bruto): Manifestacao[] | undefined {
+  if (!("contraditorio" in p) || !Array.isArray(p.contraditorio)) return undefined;
+  return itensValidos(p.contraditorio, manifestacao);
 }
 
 function resumo(bruto: unknown): PostoResumo {
@@ -525,5 +713,105 @@ export function paraListaMunicipios(bruto: unknown): ListaMunicipios {
       const m = objeto(bruta, "municipio");
       return { nome: texto(m.nome, "municipio.nome"), uf: texto(m.uf, "municipio.uf") };
     }),
+  };
+}
+
+/* ------------------------------ alertas (APP-31) ------------------------------ */
+
+const TIPOS_ALERTA: readonly TipoAlerta[] = ["qualidade_pmqc", "preco_semanal", "cadastro"];
+const ID_APARELHO = /^[A-Za-z0-9_-]{43}$/;
+
+export function ehTipoAlerta(valor: unknown): valor is TipoAlerta {
+  return TIPOS_ALERTA.includes(valor as TipoAlerta);
+}
+
+/**
+ * `POST /v1/aparelhos`. Devolve a credencial (para o cofre) e o estado. O
+ * segredo aparece só nesta resposta e só sai daqui para o cofre.
+ */
+export function paraAparelhoRegistrado(bruto: unknown): { credencial: CredencialAparelho; estado: EstadoAparelho } {
+  const a = objeto(bruto, "aparelho");
+  const aparelho_id = texto(a.aparelho_id, "aparelho.aparelho_id");
+  if (!ID_APARELHO.test(aparelho_id)) throw new RespostaForaDoContrato("aparelho.aparelho_id");
+  const segredo = texto(a.segredo, "aparelho.segredo");
+  if (segredo.trim() === "" || segredo.length > 128) throw new RespostaForaDoContrato("aparelho.segredo");
+  return { credencial: { aparelho_id, segredo }, estado: paraEstadoAparelho(a) };
+}
+
+export function paraEstadoAparelho(bruto: unknown): EstadoAparelho {
+  const a = objeto(bruto, "aparelho");
+  return {
+    aparelho_id: texto(a.aparelho_id, "aparelho.aparelho_id"),
+    push_registrado: booleano(a.push_registrado, "aparelho.push_registrado"),
+    assinaturas: numero(a.assinaturas, "aparelho.assinaturas"),
+    limite_assinaturas: numero(a.limite_assinaturas, "aparelho.limite_assinaturas"),
+    inatividade_expira_dias: numero(a.inatividade_expira_dias, "aparelho.inatividade_expira_dias"),
+  };
+}
+
+function assinatura(bruto: unknown): AssinaturaAlerta | null {
+  const a = objeto(bruto, "assinatura");
+  if (!ehTipoAlerta(a.tipo)) return null;
+  return {
+    posto_id: texto(a.posto_id, "assinatura.posto_id"),
+    tipo: a.tipo,
+    tipo_rotulo: rotulo(a.tipo_rotulo) ?? a.tipo,
+    criada_em: texto(a.criada_em, "assinatura.criada_em"),
+  };
+}
+
+export function paraAssinatura(bruto: unknown): AssinaturaAlerta {
+  const a = assinatura(bruto);
+  if (!a) throw new RespostaForaDoContrato("assinatura.tipo");
+  return a;
+}
+
+/** `GET .../assinaturas`. O `aparelho_id` do eco não atravessa. */
+export function paraListaAssinaturas(bruto: unknown): ListaAssinaturas {
+  const l = objeto(bruto, "assinaturas");
+  return {
+    limite_assinaturas: numero(l.limite_assinaturas, "assinaturas.limite_assinaturas"),
+    itens: lista(l.itens, "assinaturas.itens")
+      .map(assinatura)
+      .filter((a): a is AssinaturaAlerta => a !== null),
+  };
+}
+
+/**
+ * Um alerta da central. Texto que não passar pelo léxico tira o ALERTA
+ * inteiro (a API já confere; esta é a segunda conferência). Tipo desconhecido
+ * também sai.
+ */
+function alerta(bruto: unknown): Alerta | null {
+  const a = objeto(bruto, "alerta");
+  if (!ehTipoAlerta(a.tipo)) return null;
+  const item: Alerta = {
+    alerta_id: numero(a.alerta_id, "alerta.alerta_id"),
+    posto_id: texto(a.posto_id, "alerta.posto_id"),
+    tipo: a.tipo,
+    tipo_rotulo: texto(a.tipo_rotulo, "alerta.tipo_rotulo"),
+    titulo: texto(a.titulo, "alerta.titulo"),
+    o_que_disparou: texto(a.o_que_disparou, "alerta.o_que_disparou"),
+    cobertura: texto(a.cobertura, "alerta.cobertura"),
+    o_que_fazer: texto(a.o_que_fazer, "alerta.o_que_fazer"),
+    data_referencia: texto(a.data_referencia, "alerta.data_referencia"),
+    fonte: texto(a.fonte, "alerta.fonte"),
+    fonte_rotulo: rotulo(a.fonte_rotulo) ?? texto(a.fonte, "alerta.fonte"),
+    criado_em: texto(a.criado_em, "alerta.criado_em"),
+  };
+  const textos = [item.tipo_rotulo, item.titulo, item.o_que_disparou, item.cobertura, item.o_que_fazer].join(" ");
+  if (termosBloqueados(textos).length > 0) return null;
+  if (FONTES_FORA_DA_FICHA.includes(item.fonte.trim().toUpperCase())) return null;
+  return item;
+}
+
+/** `GET .../alertas`. */
+export function paraPaginaAlertas(bruto: unknown): PaginaAlertas {
+  const p = objeto(bruto, "alertas");
+  return {
+    itens: lista(p.itens, "alertas.itens")
+      .map(alerta)
+      .filter((a): a is Alerta => a !== null),
+    proximo_cursor: textoOuNulo(p.proximo_cursor),
   };
 }

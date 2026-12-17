@@ -14,6 +14,7 @@ import {
   SECAO_DA_FONTE,
   semanaBr,
 } from "@/lib/formato";
+import { manifestacoesDaSecao, manifestacoesDoFato, ManifestacoesJunto } from "@/ficha/Declarado";
 import { abrirFora, linkDaFicha, linkDeRota } from "@/lib/links";
 import { MENSAGENS } from "@/lib/mensagens";
 import { AVISO_INTERPRETACAO } from "@/lib/politica";
@@ -86,7 +87,7 @@ export function SecaoResumo({
         />
       </Cartao>
 
-      {atos.length > 0 ? <ListaDeFatos titulo="Registros oficiais" fatos={atos} /> : null}
+      {atos.length > 0 ? <ListaDeFatos titulo="Registros oficiais" fatos={atos} posto={posto} /> : null}
 
       <Aviso>{AVISO_INTERPRETACAO}</Aviso>
 
@@ -102,7 +103,11 @@ export function SecaoResumo({
   );
 }
 
-function ListaDeFatos({ titulo, fatos }: { titulo: string; fatos: Fato[] }) {
+/**
+ * Fatos oficiais como a fonte publicou. A manifestação do posto sobre um fato
+ * (APP-21) aparece logo abaixo dele, rotulada, sem alterar nem ocultar o fato.
+ */
+function ListaDeFatos({ titulo, fatos, posto }: { titulo: string; fatos: Fato[]; posto: Posto }) {
   return (
     <View style={{ gap: 8 }}>
       <Texto variante="rotulo" accessibilityRole="header">
@@ -120,6 +125,7 @@ function ListaDeFatos({ titulo, fatos }: { titulo: string; fatos: Fato[] }) {
             <Texto variante="fonte">
               {rotuloFonte(fato)} · {dataBr(fato.data_validade)}
             </Texto>
+            <ManifestacoesJunto itens={manifestacoesDoFato(posto, fato)} />
           </View>
         ))}
       </Cartao>
@@ -255,7 +261,6 @@ export function SecaoCadastro({
   const enderecoCompleto = [posto.endereco, posto.municipio, posto.uf].filter(Boolean).join(", ");
   const situacao = posto.situacao_cadastral;
   const posicao = posto.localizacao ?? null;
-  const atendimentos = posto.fatos_recentes.filter((fato) => fato.tipo === "atendimento");
   const cadastro = posto.fatos_recentes.filter((fato) => fato.tipo === "cadastro");
 
   async function copiarCnpj() {
@@ -323,6 +328,10 @@ export function SecaoCadastro({
         <Texto variante="fonte">Fonte: ANP — cadastro de revendedores varejistas</Texto>
       </Cartao>
 
+      <ManifestacoesJunto
+        itens={[...manifestacoesDaSecao(posto, "cadastro"), ...manifestacoesDaSecao(posto, "situacao_cadastral")]}
+      />
+
       <BlocoLocalizacao posto={posto} nome={nome} />
 
       {posicao ? (
@@ -351,37 +360,14 @@ export function SecaoCadastro({
           <VersoesDoCadastro versoes={historico} completo={historicoCompleto} />
         ) : null
       ) : cadastro.length > 0 ? (
-        <ListaDeFatos titulo="Atualizações de cadastro" fatos={cadastro} />
+        <ListaDeFatos titulo="Atualizações de cadastro" fatos={cadastro} posto={posto} />
       ) : null}
-      {atendimentos.length > 0 ? <ListaDeFatos titulo="Atendimentos em Procons" fatos={atendimentos} /> : null}
     </View>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Do posto (declarado)                                                        */
-/* -------------------------------------------------------------------------- */
-
-export function SecaoDoPosto() {
-  return (
-    <View style={{ gap: 12 }}>
-      <CabecalhoSecao titulo="Informado pelo posto" etiqueta="Declarado" tipoEtiqueta="declarado" />
-      <Aviso icone="lapis">{MENSAGENS.doPosto.aviso}</Aviso>
-      <Cartao tipo="declarado">
-        <Etiqueta tipo="vazia">Nada publicado pelo posto ainda</Etiqueta>
-        <Texto variante="corpo" style={{ fontSize: 14 }}>
-          {MENSAGENS.doPosto.emBreve}
-        </Texto>
-      </Cartao>
-      <LinhaNavegacao
-        titulo="Sou responsável por este posto"
-        subtitulo="Saiba como pedir correção ou publicar informações"
-        onPress={() => router.push("/sobre")}
-        ultima
-      />
-    </View>
-  );
-}
+/* Do posto (declarado): ver `Declarado.tsx`. */
+export { SecaoDoPosto } from "@/ficha/Declarado";
 
 /* -------------------------------------------------------------------------- */
 /* Fontes e metodologia                                                        */
