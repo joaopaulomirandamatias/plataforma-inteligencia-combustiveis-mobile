@@ -8,7 +8,7 @@ import { Text } from "react-native";
 
 import { dominioDosLinks, montarConfig, PREFIXO_DA_FICHA } from "../../app.config";
 import { redirectSystemPath } from "@/app/+native-intent";
-import { caminhoDaFichaNoLink, linkDaFicha } from "@/lib/links";
+import { AS_OF_TAMANHO_MAXIMO, asOfValido, caminhoDaFichaNoLink, linkDaFicha, postoIdValido } from "@/lib/links";
 
 const SITE = "https://pic.exemplo.org";
 const AS_OF = "2026-05-18T12:00:00+00:00";
@@ -80,10 +80,10 @@ describe("link recebido → rota da ficha", () => {
 
   it("ida e volta com o link que o app compartilha", () => {
     process.env.EXPO_PUBLIC_PIC_SITE_URL = SITE;
-    const compartilhado = linkDaFicha("posto/ç 1", AS_OF);
+    const compartilhado = linkDaFicha("F01_abc-123", AS_OF);
     const caminho = caminhoDaFichaNoLink(compartilhado)!;
     const url = new URL(caminho, "https://x.invalido");
-    expect(decodeURIComponent(url.pathname.split("/")[2]!)).toBe("posto/ç 1");
+    expect(url.pathname).toBe("/postos/F01_abc-123");
     expect(url.searchParams.get("as_of")).toBe(AS_OF);
   });
 
@@ -100,11 +100,105 @@ describe("link recebido → rota da ficha", () => {
     },
   );
 
-  it("redirectSystemPath normaliza ficha e deixa o resto como veio", () => {
+  it("redirectSystemPath normaliza ficha e deixa passar rota permitida", () => {
     expect(redirectSystemPath({ path: `${SITE}/postos/abc?as_of=2026-01-01&x=1`, initial: true })).toBe(
       "/postos/abc?as_of=2026-01-01",
     );
     expect(redirectSystemPath({ path: "/sobre", initial: false })).toBe("/sobre");
+  });
+});
+
+describe("validação do link recebido (B6)", () => {
+  it.each(["abc", "F01_abc-123", "9", "a".repeat(64)])("postoId %s é válido", (id) => {
+    expect(postoIdValido(id)).toBe(true);
+    expect(caminhoDaFichaNoLink(`${SITE}/postos/${id}`)).toBe(`/postos/${id}`);
+  });
+
+  it.each([
+    "-abc",
+    "_abc",
+    "a".repeat(65),
+    "posto%2Fx",
+    "ab%20c",
+    "%C3%A7",
+    "abc%00",
+    "abc.def",
+    "%3Cscript%3E",
+  ])("postoId %s não abre a ficha e vai para o início", (id) => {
+    expect(caminhoDaFichaNoLink(`${SITE}/postos/${id}`)).toBeNull();
+    expect(redirectSystemPath({ path: `${SITE}/postos/${id}`, initial: true })).toBe("/");
+    expect(redirectSystemPath({ path: `picverifica://postos/${id}`, initial: true })).toBe("/");
+  });
+
+  it.each([
+    "2026-05-18",
+    "2026-05-18T12:00",
+    "2026-05-18T12:00:00Z",
+    "2026-05-18T12:00:00+00:00",
+    "2026-05-18T12:00:00.123456-03:00",
+  ])("as_of %s passa", (asOf) => {
+    expect(asOfValido(asOf)).toBe(true);
+    expect(caminhoDaFichaNoLink(`${SITE}/postos/abc?as_of=${encodeURIComponent(asOf)}`)).toBe(
+      `/postos/abc?as_of=${encodeURIComponent(asOf)}`,
+    );
+  });
+
+  it.each([
+    "ontem",
+    "2026-13-01",
+    "2026-02-32",
+    "2026-05-18T25:00:00Z",
+    "2026-05-18 12:00:00",
+    "2026-05-18T12:00:00Z<script>",
+    "2026-05-18T12:00:00.123456789+00:00",
+    `2026-05-18T12:00:00${"0".repeat(AS_OF_TAMANHO_MAXIMO)}`,
+    "",
+  ])("as_of %s é descartado e a ficha abre na visão atual", (asOf) => {
+    expect(asOfValido(asOf)).toBe(false);
+    expect(caminhoDaFichaNoLink(`${SITE}/postos/abc?as_of=${encodeURIComponent(asOf)}`)).toBe("/postos/abc");
+  });
+
+  it("as_of com + do fuso sem codificar ainda vale", () => {
+    expect(caminhoDaFichaNoLink(`${SITE}/postos/abc?as_of=2026-05-18T12:00:00+00:00`)).toBe(
+      `/postos/abc?as_of=${encodeURIComponent("2026-05-18T12:00:00+00:00")}`,
+    );
+  });
+
+  it.each([
+    ["picverifica://", "/"],
+    ["picverifica:///", "/"],
+    ["picverifica://postos", "/postos"],
+    ["picverifica://postos?q=x&uf=SP", "/postos"],
+    ["picverifica://sobre", "/sobre"],
+    ["picverifica://sobre/", "/sobre"],
+    ["picverifica://guia/canais", "/guia/canais"],
+    ["picverifica://guia/qualidade", "/guia/qualidade"],
+    ["picverifica://postos/abc", "/postos/abc"],
+  ])("esquema do app: %s → %s", (link, rota) => {
+    expect(redirectSystemPath({ path: link, initial: true })).toBe(rota);
+  });
+
+  it.each([
+    "picverifica://conta",
+    "picverifica://alertas",
+    "picverifica://favoritos",
+    "picverifica://mapa",
+    "picverifica://boas-vindas",
+    "picverifica://historico/abc",
+    "picverifica://guia",
+    "picverifica://guia/outra",
+    "picverifica://postos/abc/editar",
+    "picverifica://rota-que-nao-existe",
+    `${SITE}/conta`,
+    "/historico/abc",
+    "javascript:alert(1)",
+    "%%%",
+  ])("%s fora da lista vai para o início", (link) => {
+    expect(redirectSystemPath({ path: link, initial: true })).toBe("/");
+  });
+
+  it("link enorme vai para o início sem lançar", () => {
+    expect(redirectSystemPath({ path: `picverifica://postos/${"a".repeat(10_000)}`, initial: true })).toBe("/");
   });
 });
 
