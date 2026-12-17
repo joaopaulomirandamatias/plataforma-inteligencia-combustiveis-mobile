@@ -3,9 +3,12 @@ import { useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 
 import { FalhaDeConsulta } from "@/api/cliente";
-import { useContextoRegional, usePosto } from "@/api/consultas";
+import { useContextoRegional, useHistorico, usePosto, useSerieDePrecos } from "@/api/consultas";
+import type { HistoricoCadastro, HistoricoPreco } from "@/api/tipos";
 import { useLoja } from "@/armazenamento/loja";
 import { alternarFavorito, ehFavorito, lojaFavoritos, registrarVisita } from "@/armazenamento/usuario";
+import { AlertasDoPosto } from "@/alertas/AlertasDoPosto";
+import { manifestacoesDaSecao } from "@/ficha/Declarado";
 import { SecaoPrecos } from "@/ficha/SecaoPrecos";
 import { SecaoQualidade } from "@/ficha/SecaoQualidade";
 import { FolhaCompartilhar, FolhaOutraData } from "@/ficha/Folhas";
@@ -43,9 +46,18 @@ export default function Ficha() {
   const [folha, setFolha] = useState<"data" | "compartilhar" | null>(null);
   const ficha = usePosto(postoId, asOf);
   const contexto = useContextoRegional(postoId, asOf);
+  const historico = useHistorico(postoId, asOf);
   const favoritos = useLoja(lojaFavoritos).itens;
 
   const posto = ficha.data;
+  const serie = useSerieDePrecos(postoId, asOf, posto?.as_of);
+
+  // APP-04: com o histórico tipado carregado, as abas usam os campos
+  // estruturados; sem ele (rota ainda não servida, falha ou carregando), voltam
+  // ao texto de `fatos_recentes`, como antes.
+  const itensDoHistorico = historico.data?.pages.flatMap((pagina) => pagina.itens);
+  const historicoCadastro = itensDoHistorico?.filter((item): item is HistoricoCadastro => item.tipo === "cadastro");
+  const historicoPreco = itensDoHistorico?.filter((item): item is HistoricoPreco => item.tipo === "preco");
 
   // Registra a visita uma vez por posto aberto, para "Consultas recentes".
   const idCarregado = posto?.posto_id;
@@ -225,6 +237,8 @@ export default function Ficha() {
             onRefresh={() => {
               void ficha.refetch();
               void contexto.refetch();
+              void serie.refetch();
+              void historico.refetch();
             }}
             tintColor={cores.petroleo}
           />
@@ -242,18 +256,37 @@ export default function Ficha() {
         {/* A `key` refaz a entrada a cada troca de aba. */}
         <Entrada key={aba}>
         {aba === "resumo" ? <SecaoResumo posto={posto} contexto={contexto.data} irPara={setAba} /> : null}
-        {aba === "qualidade" ? <SecaoQualidade qualidade={posto.qualidade_combustivel} /> : null}
+        {/* Assinar alertas só na visão atual: alerta é sobre publicação nova. */}
+        {aba === "resumo" && !asOf ? <AlertasDoPosto postoId={posto.posto_id} /> : null}
+        {aba === "qualidade" ? (
+          <SecaoQualidade
+            qualidade={posto.qualidade_combustivel}
+            manifestacoes={manifestacoesDaSecao(posto, "qualidade_combustivel")}
+          />
+        ) : null}
         {aba === "precos" ? (
           <SecaoPrecos
             contexto={contexto.data}
             carregando={contexto.isPending}
             erro={contexto.error}
             fatos={posto.fatos_recentes}
+            serie={serie.data}
+            serieCarregando={serie.isPending && !serie.isError}
+            historico={historicoPreco}
+            declarado={posto.declarado}
           />
         ) : null}
-        {aba === "cadastro" ? <SecaoCadastro posto={posto} /> : null}
-        {aba === "posto" ? <SecaoDoPosto /> : null}
-        {aba === "fontes" ? <SecaoFontes posto={posto} salvoEm={ficha.dataUpdatedAt} /> : null}
+        {aba === "cadastro" ? (
+          <SecaoCadastro
+            posto={posto}
+            historico={historicoCadastro}
+            historicoCompleto={historico.data !== undefined && !historico.hasNextPage}
+          />
+        ) : null}
+        {aba === "posto" ? (
+          <SecaoDoPosto posto={posto} contexto={contexto.data} asOf={asOf} copiaGuardada={copiaAntiga} />
+        ) : null}
+        {aba === "fontes" ? <SecaoFontes posto={posto} salvoEm={ficha.dataUpdatedAt} asOfDaVisao={asOf} /> : null}
         </Entrada>
       </Corpo>
 

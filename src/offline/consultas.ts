@@ -13,7 +13,7 @@
  * 2. Só resposta bem-sucedida é gravada. Erro nunca vira "dado".
  * 3. A consulta de postos próximos NÃO é gravada: a chave dela contém a
  *    coordenada do usuário, e a promessa do app é que a localização não é
- *    armazenada.
+ *    armazenada. As consultas de alertas do aparelho também não.
  */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
@@ -32,6 +32,13 @@ const VERSAO_DO_CACHE = "1";
 const CHAVE_DO_CACHE = `${PREFIXO_DE_ARMAZENAMENTO}:consultas`;
 
 export const CHAVE_PROXIMOS = "proximos";
+
+/**
+ * Assinaturas e central de alertas do aparelho (APP-31): não vão para o
+ * disco. São do aparelho registrado, mudam a cada leitura e, apagado o
+ * registro, não podem sobreviver numa cópia guardada.
+ */
+export const CHAVE_ALERTAS = "alertas";
 
 function vale_tentar_de_novo(tentativas: number, erro: unknown): boolean {
   if (tentativas >= 2) return false;
@@ -58,7 +65,7 @@ export function criarClienteDeConsultas(): QueryClient {
 
 export function podeGravar(consulta: Pick<Query, "queryKey" | "state">): boolean {
   if (consulta.state.status !== "success") return false;
-  return consulta.queryKey[0] !== CHAVE_PROXIMOS;
+  return consulta.queryKey[0] !== CHAVE_PROXIMOS && consulta.queryKey[0] !== CHAVE_ALERTAS;
 }
 
 export const opcoesDePersistencia: PersistQueryClientProviderProps["persistOptions"] = {

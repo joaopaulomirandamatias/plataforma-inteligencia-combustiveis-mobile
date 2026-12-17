@@ -7,7 +7,7 @@ import { BUSCA_MINIMA } from "@/api/cliente";
 import { useSaude } from "@/api/consultas";
 import { useLoja } from "@/armazenamento/loja";
 import { lojaPreferencias, lojaRecentes } from "@/armazenamento/usuario";
-import { dataBr, nomeFonte, nomeProprio } from "@/lib/formato";
+import { dataBr, nomeProprio, periodoDoDado, rotuloFonte } from "@/lib/formato";
 import { NOME_DO_APP, SUBTITULO_DO_APP } from "@/lib/marca";
 import { MENSAGENS } from "@/lib/mensagens";
 import { cores, raio } from "@/tema/tokens";
@@ -15,6 +15,7 @@ import { Botao } from "@/ui/Botao";
 import { localDoPosto } from "@/ui/CartaoPosto";
 import { Campo } from "@/ui/Controles";
 import { Icone } from "@/ui/Icone";
+import { SeletorMunicipio } from "@/ui/SeletorMunicipio";
 import { SeletorUf } from "@/ui/SeletorUf";
 import { Cartao, LinhaNavegacao } from "@/ui/Superficies";
 import { Texto } from "@/ui/Texto";
@@ -91,17 +92,21 @@ export default function Inicio() {
             erro={erro}
           />
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <SeletorUf valor={uf} aoMudar={setUf} corRotulo={cores.sobrePetroleoSuave} />
-            <Campo
-              rotulo="Cidade (opcional)"
+            <SeletorUf
+              valor={uf}
+              aoMudar={(nova) => {
+                // A cidade escolhida pertence à UF anterior.
+                if (nova !== uf) setMunicipio("");
+                setUf(nova);
+              }}
               corRotulo={cores.sobrePetroleoSuave}
-              placeholder="Como no cadastro da ANP"
-              value={municipio}
-              onChangeText={setMunicipio}
-              onSubmitEditing={buscar}
-              returnKeyType="search"
-              autoCorrect={false}
-              estilo={{ flex: 1 }}
+            />
+            <SeletorMunicipio
+              uf={uf}
+              valor={municipio}
+              aoMudar={setMunicipio}
+              aoConfirmar={buscar}
+              corRotulo={cores.sobrePetroleoSuave}
             />
           </View>
           <Botao rotulo="Buscar postos" onPress={buscar} estilo={{ marginTop: 4 }} />
@@ -171,11 +176,21 @@ export default function Inicio() {
           <Cartao style={{ marginTop: -6 }}>
             {cargas.length > 0 ? (
               cargas.map((carga) => (
-                <View key={carga.fonte} style={estilos.frescor}>
-                  <Texto variante="corpoMedio" style={{ fontSize: 14 }}>
-                    {nomeFonte(carga.fonte)}
-                  </Texto>
-                  <Texto variante="fonte">lida em {dataBr(carga.coletado_em)}</Texto>
+                <View key={carga.fonte} style={{ gap: 1 }}>
+                  <View style={estilos.frescor}>
+                    <Texto variante="corpoMedio" style={{ fontSize: 14 }}>
+                      {rotuloFonte(carga)}
+                    </Texto>
+                    <Texto variante="fonte">lida em {dataBr(carga.coletado_em)}</Texto>
+                  </View>
+                  {carga.referencia_inicio !== undefined ? (
+                    <Texto variante="pequeno" cor={cores.tintaSuave} style={{ fontSize: 12 }}>
+                      {MENSAGENS.fontes.dataDoDado}:{" "}
+                      {carga.referencia_inicio
+                        ? periodoDoDado(carga.referencia_inicio, carga.referencia_fim)
+                        : MENSAGENS.fontes.naoInformada}
+                    </Texto>
+                  ) : null}
                 </View>
               ))
             ) : (

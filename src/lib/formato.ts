@@ -111,26 +111,58 @@ const NOMES_PRODUTOS: Record<string, string> = {
 };
 
 /**
- * Rótulo de leitura do produto. Espelha a tabela de equivalências do portal
- * (`web/src/lib/fatos.ts`). Enquanto a API não devolver o rótulo canônico
- * (item do roadmap), as duas tabelas precisam andar juntas.
+ * Rótulo de leitura do produto quando a API NÃO o serve. Espelha a tabela do
+ * portal (`web/src/lib/fatos.ts`).
+ *
+ * Desde APP-06 o rótulo canônico vem da API (`produto_rotulo`) e as telas usam
+ * `rotuloProduto`, que só cai nesta tabela quando o campo está ausente — a
+ * API de produção ainda não o serve. Quando servir, esta tabela sai.
  */
 export function nomeProduto(texto: string): string {
   const normalizado = texto.trim().replace(/\s+/g, " ").toLocaleUpperCase("pt-BR");
   return NOMES_PRODUTOS[normalizado] ?? nomeProprio(normalizado).replace(/\bGnv\b/g, "GNV").replace(/\bS(\d+)\b/gi, "S$1");
 }
 
+/** APP-06: rótulo da API; sem ele, a tabela local de antes. */
+export function rotuloProduto(item: { produto: string; produto_rotulo?: string }): string {
+  return item.produto_rotulo ?? nomeProduto(item.produto);
+}
+
+/** APP-06: rótulo da API; sem ele, a tabela local de antes. */
+export function rotuloFonte(item: { fonte: string; fonte_rotulo?: string }): string {
+  return item.fonte_rotulo ?? nomeFonte(item.fonte);
+}
+
+/** Soma dias a uma data `AAAA-MM-DD`, sem fuso. `null` quando não é data. */
+export function somarDias(iso: string, dias: number): string | null {
+  const data = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(data.getTime())) return null;
+  data.setUTCDate(data.getUTCDate() + dias);
+  return data.toISOString().slice(0, 10);
+}
+
+/**
+ * Período a que o dado de uma fonte se refere (APP-07). O fim do contrato é
+ * EXCLUSIVO: o último dia coberto é o anterior a ele. Período de um dia só
+ * vira uma data.
+ */
+export function periodoDoDado(inicio: string, fimExclusivo: string | null | undefined): string {
+  const ultimo = fimExclusivo ? somarDias(fimExclusivo, -1) : null;
+  if (!ultimo || ultimo <= inicio.slice(0, 10)) return dataBr(inicio);
+  return `${dataBr(inicio)} a ${dataBr(ultimo)}`;
+}
+
 const NOMES_FONTES: Record<string, string> = {
   F01: "ANP · cadastro",
   F02: "ANP · PMQC",
   F03: "ANP · preços",
-  F06: "Senacon · Sindec",
   "GEO-ANP": "ANP · GEO",
   "GEO-01": "Estimada pelo endereço",
 };
 
 /**
- * Traduz o código interno da fonte para um nome que o leitor reconhece.
+ * Traduz o código interno da fonte para um nome que o leitor reconhece, quando
+ * a API não traz `fonte_rotulo` (ver `rotuloFonte`).
  * Código desconhecido volta como veio: inventar um nome seria pior que mostrar
  * o código, e a fonte nunca some da tela.
  */
@@ -142,7 +174,6 @@ export const SECAO_DA_FONTE: Record<string, string> = {
   F01: "Cadastro",
   F02: "Qualidade",
   F03: "Preços",
-  F06: "Atendimentos",
   "GEO-ANP": "Localização",
   "GEO-01": "Localização",
 };

@@ -82,12 +82,13 @@ que permite abrir o app num navegador e conferir as telas sem aparelho.
 | Tela | Rota | Operação da API |
 |---|---|---|
 | Boas-vindas | `/boas-vindas` | — |
-| Início e busca | `/` | `GET /saude` |
-| Resultados | `/postos?q=&uf=&municipio=` | `GET /v1/postos` |
-| Ficha do posto (6 abas) | `/postos/{posto_id}?as_of=` | `GET /v1/postos/{id}` e `…/contexto-regional` |
+| Início e busca | `/` | `GET /saude`, `GET /v1/municipios` (seletor de cidade) |
+| Resultados e filtros | `/postos?q=&uf=&municipio=&produto=&bandeira=&qualidade=&preco=&posicao=&ordem=` | `GET /v1/postos` |
+| Ficha do posto (6 abas) | `/postos/{posto_id}?as_of=` | `GET /v1/postos/{id}`, `…/contexto-regional`, `…/historico` e `GET /v1/precos?posto_id=` |
+| Linha do tempo | `/historico/{posto_id}?as_of=` | `GET /v1/postos/{id}/historico` |
 | Perto de mim (lista e mapa) | `/mapa` | `GET /v1/postos/mapa` (modo raio) |
 | Favoritos | `/favoritos` | — (guardado no aparelho) |
-| Alertas | `/alertas` | — (depende de serviço ainda inexistente) |
+| Alertas | `/alertas` | `POST/PATCH/DELETE /v1/aparelhos`, `…/assinaturas`, `…/alertas` (só depois do consentimento; 503 `alertas_desligados` ou 404 = "Alertas indisponíveis no momento") |
 | Conta e privacidade | `/conta` | — |
 | Sobre os dados | `/sobre` | — |
 | Canais oficiais | `/guia/canais?posto=` | — (lê a ficha já guardada) |
@@ -96,6 +97,27 @@ que permite abrir o app num navegador e conferir as telas sem aparelho.
 O app só chama operações marcadas `x-estado: implemented` no
 [`openapi.yaml`](https://github.com/joaopaulomirandamatias/plataforma-inteligencia-combustiveis-docs/blob/main/docs/api/openapi.yaml).
 A lista em `src/api/cliente.ts` é a allowlist.
+
+### Campos e rotas novos do contrato (APP-01 a APP-12)
+
+O app já consome os campos e as rotas que o contrato declarou para o backlog
+do app, **antes de chegarem à API de produção**. Por isso todo campo novo é
+opcional na borda e tem três estados: ausente (a API não o serve: a tela volta
+ao comportamento anterior), `null` (a API diz que não há dado público
+vinculado) e valor.
+
+| Recurso | Com a API nova | Com a API atual |
+|---|---|---|
+| Cartão de lista (APP-01) | endereço e etiquetas “Qualidade · coleta em…”, “Preço · pesquisa da semana de…” ou de ausência | cartão de antes |
+| Filtros e ordem por nome (APP-02) | lista com o recorte **ecoado** pela API à vista | “Filtros indisponíveis agora”: sem eco, a lista não é mostrada como resultado do filtro |
+| Gráfico de 8 semanas (APP-03) | uma série por produto, lacunas marcadas e nunca interpoladas | “indisponível”: sem o eco `filtros.posto_id`, a resposta é recusada |
+| Histórico tipado (APP-04) | versões do cadastro comparadas campo a campo, preços estruturados, linha do tempo | texto de `fatos_recentes`, como antes; a linha do tempo diz “indisponível” |
+| Posição na ficha (APP-05) | mapa (Android/iOS), origem e data; rota pela coordenada | aba como antes; rota pelo endereço |
+| Rótulos e cobertura (APP-06) | `produto_rotulo`, `fonte_rotulo`, `cobertura_suficiente` | tabelas locais de antes (`nomeProduto`, `nomeFonte`, piso de 5 postos), que saem quando a API servir os campos |
+| Data do dado (APP-07) | “Data do dado” (fim exclusivo menos um dia), “Publicado pela fonte”, “Lido pela plataforma” | só “Lido pela plataforma” |
+| Cidades da UF (APP-08) | seletor com a grafia da fonte | campo de texto livre |
+| Situação cadastral (APP-09) | frase da API e “não é atestado” | nada |
+| Ordem do modo raio (APP-12) | o app não reordena | idem |
 
 A rota da ficha é a mesma do portal (`/postos/{posto_id}`), então o link
 compartilhado abre no navegador de quem não tem o app.
@@ -168,7 +190,7 @@ e iOS; no navegador a aba mostra a lista.
 
 - **iOS:** usa o mapa do sistema, sem chave.
 - **Android:** o SDK do Google fecha o app se o build não tiver chave. Por isso
-  o modo mapa só aparece quando há chave em `app.json`
+  o modo mapa só aparece quando há chave em `app.config.ts`
   (`android.config.googleMaps.apiKey`) ou dentro do Expo Go. A chave não está no
   repositório: precisa ser criada e configurada antes do build de Android.
 - O marcador é igual para todos os postos. Cheio quer dizer posição publicada
@@ -183,14 +205,57 @@ empacotamento para iOS e Android. **Ainda não foi aberto num aparelho.**
 
 Os testes que o consumidor pode pedir no posto e o
 que conferir no local (dependem de conteúdo com referência jurídica revisada),
-calculadora etanol × gasolina e as telas que dependem de backend novo (dados
-declarados pelo posto, alertas, conta com sincronização). O detalhe e a ordem
-estão no backlog do app, no repositório de docs.
+calculadora etanol × gasolina e a conta com sincronização. O detalhe e a
+ordem estão no backlog do app, no repositório de docs.
+
+Pendências dos alertas (APP-31): a credencial do aparelho fica no AsyncStorage
+atrás da interface `Cofre` (`src/alertas/cofre.ts`) até `expo-secure-store`
+entrar com a próxima build nativa; o push fica atrás de `ProvedorDePush`
+(`src/alertas/push.ts`) e hoje não pede permissão nem obtém token — os
+alertas aparecem só na central.
+
+Atendimentos de Procon (F06, Sindec) não aparecem na ficha desde 2026-12-17,
+até o gate de privacidade: a borda descarta o tipo e a fonte.
 
 A ficha abre em outra data pelo seletor no cabeçalho ou pelo parâmetro `as_of`
 do link. Quem decide o que existia naquele instante é a API: o app só envia a
 data e mostra o que voltar.
 
 Os identificadores de loja (`ios.bundleIdentifier`, `android.package`) ainda não
-estão definidos em `app.json`: precisam ser escolhidos antes do primeiro build
-com EAS.
+foram escolhidos. Eles entram por `PIC_APP_IOS_BUNDLE_ID` e
+`PIC_APP_ANDROID_PACKAGE` (ver `app.config.ts`) e precisam existir antes do
+primeiro build com EAS.
+
+## Links universais (APP-33)
+
+O link compartilhado aponta para o portal (`{site}/postos/{id}`, com `?as_of=`
+no link permanente). Com a associação ativa, esse mesmo link abre a ficha no
+app quando ele está instalado, e no navegador quando não está.
+
+O que já está no código:
+
+- `app.config.ts` (substitui o `app.json`, com os mesmos valores) lê
+  `EXPO_PUBLIC_PIC_SITE_URL` no build. Com `https://` e domínio público, gera
+  `ios.associatedDomains = ["applinks:{domínio}"]` e um filtro de intenção
+  Android com `autoVerify` para `https://{domínio}/postos/`. Sem a variável,
+  com `http`, `localhost`, IP ou porta, nada é associado.
+- `src/app/+native-intent.tsx` recebe o link antes do roteador e o reduz a
+  `/postos/{id}`, levando da query só o `as_of`. A rota `src/app/postos/[postoId].tsx`
+  lê `as_of` e abre a mesma visão histórica. Link que não é de ficha segue como
+  veio.
+- Testes em `src/testes/links-universais.test.tsx` (configuração, leitura do
+  link e entrega de `postoId`/`as_of` pelo roteador).
+
+O que falta para ativar (nenhum desses valores existe ainda):
+
+1. **Domínio próprio** do portal em `EXPO_PUBLIC_PIC_SITE_URL` (e
+   `PIC_SITE_URL` no portal). Com o domínio provisório a associação teria de
+   ser refeita na troca.
+2. **Team ID da Apple** e **bundle** (`PIC_APP_IOS_BUNDLE_ID`), com a
+   capacidade *Associated Domains* no App ID. O portal publica
+   `TEAMID.bundle` em `PIC_APP_IOS_APP_IDS`.
+3. **Pacote Android** (`PIC_APP_ANDROID_PACKAGE`, o mesmo no portal) e a
+   **impressão SHA-256 do certificado de assinatura** (Play App Signing; e a de
+   upload para testes fora da loja) em `PIC_APP_ANDROID_SHA256_CERTS` no portal.
+4. Build nativo novo (a associação não chega por atualização OTA) e conferência
+   nas ferramentas das lojas. Ainda não testado em aparelho.

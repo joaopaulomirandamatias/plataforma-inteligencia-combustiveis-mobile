@@ -10,7 +10,7 @@
  * de ensaios na tela. É a mesma regra do portal.
  */
 import type { ContagensPMQC, EnsaioPMQC, QualidadeCombustivel } from "@/api/tipos";
-import { nomeProduto } from "@/lib/formato";
+import { rotuloProduto } from "@/lib/formato";
 
 export interface ResumoQualidade {
   agrupamentos: number;
@@ -40,7 +40,7 @@ export function resumirQualidade(qualidade: QualidadeCombustivel): ResumoQualida
   let ensaios = 0;
 
   for (const agrupamento of qualidade.agrupamentos) {
-    produtos.add(nomeProduto(agrupamento.produto));
+    produtos.add(rotuloProduto(agrupamento));
     datas.push(agrupamento.data_coleta);
     ensaios += agrupamento.ensaios.length;
     const doAgrupamento = contarEnsaios(agrupamento.ensaios);

@@ -39,7 +39,11 @@ export const LEXICO_BLOQUEADO: readonly string[] = [
 ];
 
 export function semAcento(texto: string): string {
+  // NFKC e remoção de invisíveis (Cc exceto a quebra de linha, Cf, Co, Cs)
+  // antes de comparar: mesma régua de `casos_de_evasao` no léxico canônico.
   return texto
+    .normalize("NFKC")
+    .replace(/(?!\n)[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
@@ -65,9 +69,12 @@ export function termosBloqueados(texto: string): string[] {
 /**
  * Aviso obrigatório da ficha. Mesma redação do portal, com "esta ficha" no
  * lugar de "esta página".
+ *
+ * Desde 2026-12-17 não cita a Senacon/Sindec: os atendimentos (F06) saíram da
+ * ficha pública até o gate de privacidade.
  */
 export const AVISO_INTERPRETACAO =
-  "Esta ficha reúne dados públicos da ANP e da Senacon/Sindec, com data e fonte " +
+  "Esta ficha reúne dados públicos da ANP, com data e fonte " +
   "em cada informação. Ela não avalia, não classifica e não conclui nada sobre os " +
   "estabelecimentos: a apuração é competência dos órgãos reguladores. Em caso de " +
   "dúvida sobre um produto, procure a ANP ou o Procon.";

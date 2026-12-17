@@ -5,7 +5,7 @@
  * (`docs/produto/pic-verifica-app.md`, no repositório de docs). O portal web
  * continua com a marca dele; os links compartilhados pelo app abrem o portal.
  *
- * O nome exibido pelo sistema (ícone, loja) vem de `app.json` e precisa mudar
+ * O nome exibido pelo sistema (ícone, loja) vem de `app.config.ts` e precisa mudar
  * junto com este.
  */
 export const NOME_DO_APP = "PIC Verifica";
